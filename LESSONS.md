@@ -57,3 +57,17 @@ Every mistake met on the way, and what it taught. Newest last.
     ledger: whatever this app switched off last and never back comes back with FULL START, and the newest backup stands in for
     a missing or broken snapshot. Tested with dummies: clean, clean again, full; snapshot forced inactive then CLEAN again;
     snapshot and backups deleted; snapshot made garbage: every dummy came back each time.
+22. **15.12.2026, tap latency figures are a recent, decaying window, not "since the tap began".** Read four times 1.5 s apart:
+    270 → 173 → 138 → 88 ms while events flowed; with no events they stay frozen. Judge on two reads a few seconds apart, never on one.
+23. **15.12.2026, the same delay in two taps is not their fault.** Macro Recorder and G815 Lights showed 1558 / 1565 ms, later 570.3 /
+    570.0 ms, in every read, even right after G815 Lights was relaunched: the events arrive late upstream (an input driver such as
+    Karabiner's virtual HID or Kensington Konductor, replayed events, WindowServer / coreaudiod load). Relaunching the tapping apps
+    "fixed" it only by chance. MAINTENANCE reports a shared delay with its suspects and quits nothing; only a watcher slow on its own
+    is relaunched. The morning's 1343 / 1358 ms (1.1 % apart) count as separate.
+24. **15.12.2026, a maintenance button is in front when it is pressed.** Judging "the app in front" at that moment judges Clean
+    Start. The window keeps the app that was in front before it (activation observer) and checks that one.
+25. **15.12.2026, `activate()` from a background app is refused since macOS 14; `open -a` brings the app and its windows forward**
+    (that is what fronted Firefox behind the Claude window). The fix reads back the front app afterwards.
+26. **15.12.2026, "the app will not come forward" can be a window on another Space.** Firefox's only window was on another desktop of
+    the BenQ: absent from CGWindowListCopyWindowInfo(OnScreenOnly), present in OptionAll; `open -a` made Firefox the front app and showed
+    nothing. A new window (BiDi browsingContext.create) opened on the current Space. MAINTENANCE compares the two lists for the front app.

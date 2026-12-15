@@ -28,3 +28,16 @@ Plan (by the master session, Fable, 21.11.2026): one window, two mode buttons CL
 everything that starts by itself grouped by kind with a switch per item, Apple's own items never touched, a snapshot of
 the state before Clean in ~/Library/Application Support/Clean Start (Mantra)/ so NORMAL START restores it even after a
 restart, his own switch choices remembered across mode changes. Built by a worker (Opus), scored by Fable.
+
+## 15.12.2026
+
+3. Marko: "Something wrong is happening with my computer. It's not in the front. Also, when I'm in the desktop and I create a
+   new window with Path Finder, I cannot interact with my folders ... find the reason why things stop working and fix my
+   computer and build this fixing skills inside my Clean Start ... so when I click, when I have a kind of button MAINTENANCE,
+   then it automatically maintains my computer to work again, removing issues."
+
+   **Status (15.12.2026): v9 built (MAINTENANCE button, `--maintain [--dry]`, `cleanstart maintain`).** Found that morning:
+   active input taps of Ableton Live Assistant, Macro Recorder and G815 Lights holding every key and click for over a
+   second; Google Chrome holding Secure Input since 13.12. Later the same morning (master, 08:14): Macro Recorder and G815
+   Lights with the SAME delay in every read, even after a fresh relaunch, so the delay is upstream of both; MAINTENANCE now
+   tells the two cases apart and looks upstream for the second. See TAKEOVER "MAINTENANCE (v9)".

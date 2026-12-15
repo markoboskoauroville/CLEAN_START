@@ -58,6 +58,7 @@ struct MInputs: Codable {
     var taken: String = ""
     var loadAvg: [Double]? = nil           // 1, 5, 15 minutes (added 15.12.2026; optional so older pictures still load)
     var cpuCount: Int? = nil
+    var frontElsewhere: [MWindow]? = nil   // the front app's normal windows NOT on screen (another Space or minimized), kCGWindowListOptionAll
 }
 
 struct MPolicy {
@@ -80,6 +81,8 @@ enum MAction: String, Codable {
     case restartFinder   // killall Finder
     case releaseGuard    // macro release-all
     case bringFront      // open -a the app: its windows come to the front (what fronted Firefox on 15.12.2026)
+    case bringHere       // the app's window is on another Space: a NEW window here (Firefox by BiDi, others File > New Window
+                         // through Macro Recorder's AX menu), never closing the old one
     case none
 }
 
@@ -328,7 +331,13 @@ enum Maint {
                 }
             }
             if let top = normal.first, top.pid != fp, !front.name.isEmpty {
-                if mine.isEmpty {
+                if mine.isEmpty, let away = i.frontElsewhere, !away.isEmpty {
+                    out.append(make("elsewhere.\(fp)", "app in front is on another desktop", front,
+                                    what: "\(front.name) is the app in front, but \(away.count == 1 ? "its window\(away[0].name.isEmpty ? "" : " \"\(away[0].name)\"") is" : "its \(away.count) windows are") on another desktop (Space) or minimized; the window you see on top is \(top.owner)'s.",
+                                    effect: "Clicking \(front.name) in the Dock or open -a makes it the front app but shows nothing on this desktop.",
+                                    fix: "bring it here: open a NEW \(front.name) window on this desktop (\(front.bundleID == "org.mozilla.firefox" ? "WebDriver BiDi" : "un-minimize, else File > New Window through Macro Recorder")); the old window is never closed.",
+                                    safety: .ask, action: .bringHere))
+                } else if mine.isEmpty {
                     if !front.bundlePath.isEmpty && front.isApp {
                         out.append(make("front.\(fp)", "app in front has no window", front,
                                         what: "\(front.name) is the app in front but has no window on screen; the window you see on top is \(top.owner)'s.",

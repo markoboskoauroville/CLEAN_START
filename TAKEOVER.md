@@ -3,7 +3,7 @@
 Public and unpromoted repository: no README and no description (MANTRA_MANIFEST repo-privacy.md). Everything about the
 app is in this file. Requests word for word: `momentaryupdates.md`. Mistakes and what they taught: `LESSONS.md`.
 
-## Status: v8 (23.11.2026, RESTART button); v7 installed 23.11.2026 (FULL START that really brings everything back)
+## Status: v9 (15.12.2026, MAINTENANCE); v8 (23.11.2026, RESTART button); v7 installed 23.11.2026 (FULL START that really brings everything back)
 
 v8 (23.11.2026, Marko: "next to clean start, full start, add another pipe, and give action button restart to restart the whole computer."):
 third button RESTART (AX id `restart`) after CLEAN START | FULL START | . It asks inline in the window (`restart.question`
@@ -26,6 +26,70 @@ CLEAN START, restart, look, FULL START, restart; (2) the root daemon `com.love.r
 `/Users/markobosko/.start`; (3) whether the Path Finder and iBoysoft helpers stay on by default in a Clean (his cracked apps:
 the app does not decide for him); (4) Queen's clean-start skill is installed (queen_skills/clean-start.md) but her chat
 route gave 502, so it is not yet tried in her chat.
+
+## MAINTENANCE (v9, 15.12.2026)
+
+Marko: "find the reason why things stop working and fix my computer ... a kind of button MAINTENANCE". Fourth word on the
+first line: CLEAN START | FULL START | RESTART | MAINTENANCE (AX id `maintain`, copper). About five seconds of reading, then
+the safe fixes at once; every finding says in plain words what is wrong, what it does to him and what is (or would be) done.
+
+Files: `app/Maintenance.swift` (PURE, Foundation only: `MInputs` the picture of the Mac, `Maint.diagnose` the checks,
+`Maint.report` the text; tested), `app/MaintenanceLive.swift` (`Maintainer`: `probe()` reads the real Mac, `run()`, `fixOne()`,
+the fixes), `tests/MaintenanceTests.swift` + `tests/fixtures/case-15-12-2026.json` (fake pictures; the workflow compiles and runs
+them before the build, then runs the built app `--maintain --inputs` on the fixture in test mode and requires "Found 5, fixed 0").
+
+The checks, in order:
+1. **Macro Recorder's guard** held at the start AND the end of the check → `macro release-all` (auto).
+2. **Input event taps** (CGGetEventTapList, read four times 1.5 s apart). Only ACTIVE (filter, options 0) taps: every event waits
+   for them; listen-only taps never block. Slow = avg ≥ 50 ms in both last reads. Two cases:
+   - **one watcher slow** → that app is quit and opened again with its exact arguments (sysctl KERN_PROCARGS2; G815 Lights
+     `--background`, Macro Recorder `--login`); auto for Mantra's own apps, asks for others, Apple's only reported;
+   - **several with the SAME delay** (within 1 % or 2 ms, in both reads) → ONE finding "input arrives late": the events are late
+     before any tap sees them, so nothing is relaunched; it lists the suspects upstream: Karabiner virtual HID driver, Kensington
+     Konductor (TB and DK), Logitech G HUB, Logi Options+, BetterTouchTool, SteerMouse, the guard held (it swallows and replays
+     keys), WindowServer / coreaudiod / hidd ≥ 60 % CPU, load ≥ 0.8 × cores.
+   - an active tap macOS switched off (too slow / lost permission) → relaunch for Mantra's own apps.
+3. **Secure Input** (ioreg `kCGSSessionSecureInputPID`): names the app; fix = quit gently (its own quit, then TERM, never KILL; Chrome
+   closes with tabs saved) and open again. Browsers ask unless "fix without asking"; the app in front always asks (he may be typing
+   a password); loginwindow (screen locked) is normal.
+4. **Windows over the screen**: layer > 0, ≥ half the smallest screen, see-through (alpha ≤ 0.05) or a Mantra app's → Mantra's own
+   app relaunched (its overlay goes with it); others ask. Path Finder's desktop (negative layer), the Dock, menu bar items are normal.
+4b. **The app in front cannot be seen**: its windows all lie ≥ 95 % behind another app's window (e.g. a full-height Claude window) →
+   `open -a` that app (auto; what fronted Firefox on 15.12.2026); or the app in front has no window at all while another app's window
+   is on top → offer to bring that one forward (asks). Pressing MAINTENANCE makes Clean Start the front app, so the window remembers
+   the app that was in front before (NSWorkspace activation observer) and judges that one. `--front <App>` does it by hand.
+4c. **The app in front is on another desktop (Space)** (the real cause of "I cannot see Firefox", master 15.12.2026 08:20): none of
+   its windows is on screen, but kCGWindowListOptionAll still lists them (another Space or minimized). `open -a` only makes it the
+   front app; it does NOT bring the window to this Space, and swipe-desktops did not find it. Fix (asks, one click BRING HERE = FIX):
+   a NEW window on this desktop, the old one never closed (drafts): Firefox by WebDriver BiDi `browsingContext.create {type:
+   "window"}` (port FIREFOXCTL_PORT, else 9223, else 9222; the other window came along); other apps `macro ax-window <App>
+   unminimize`, else `macro ax-menu <App> "File > New Window"` / "File > New". Read back: a window of the app on this desktop. If none
+   comes, it says: Dock right-click > Options > Assign To > This Desktop.
+5. **Apps that do not answer** (Accessibility question, 2 s, asked twice; needs Accessibility for Clean Start, else a note): Dock →
+   `killall Dock`, Finder → `killall Finder`, Path Finder and Mantra's own → force quit + open again (auto), others ask.
+6. **Runaway CPU** ≥ 150 % in both reads: Mantra's own apps relaunched, everything else only reported.
+7. **Memory pressure** (kern.memorystatus_vm_pressure_level ≥ 2): reported with the three biggest users. 8. **Disk** < 10 GB or < 5 % free: reported.
+
+Who decides (`Maint.classify`, `Maint.safety`): **own** (community.auroville.*, com.mantra.*, "(Mantra)", anything in ~/Developer) →
+fixed at once; **protected** (Ableton Live, Resolve, Logic, Final Cut, Pro Tools, Firefox, Claude, iTerm2, Terminal, VS Code, Adobe,
+Xcode, OBS, vMix, iWork/Office, Photos) → ALWAYS asks, whatever the switch; **browsers** and **other** apps → ask, fixed at once only
+when the switch "Fix without asking" is on (maintenance-settings.json); **Apple processes** → only reported. Clean Start never acts on
+itself. In the window an asking finding has FIX | LEAVE.
+
+Command line (`cleanstart maintain [--dry]`, ~/.local/bin/cleanstart, or the binary):
+
+    … --maintain                 checks + safe fixes; prints the report
+    … --maintain --dry           checks only, nothing changed
+    … --maintain --yes id,id     also the asking findings named (ids as in last-maintenance.json: tap.<pid>, secure.<pid>, ...)
+    … --maintain --dump-inputs f.json   save the live picture; --inputs f.json judges a saved picture (never acted on)
+    … --front <App name | bundle id | path.app>
+
+Test mode (CLEANSTART_TEST_PREFIX) never acts: findings say WOULD FIX, `would-run-maintain.sh` holds the commands. State folder:
+`maintenance-log.txt` (every run, every fix and its result, his FIX/LEAVE clicks), `last-maintenance.json`, `maintenance-settings.json`
+(`fixWithoutAsking`, `tapMs` 50, `cpuPct` 150).
+
+Look: v9 moves the window to COPPER colours (charcoal #151517, text #ece8e4, muted #9a9ca0, copper #e8a07a for MAINTENANCE and FIX,
+red #ff4a3a for a failure); the CAMERA rules stay (words, colour is the state). The window is at least 660 wide (four words).
 
 ## What it is
 
@@ -224,6 +288,7 @@ Icon: CLE / STA over the power symbol on the black tile (icon/README.md, icon/si
 - `app/Engine.swift`: reading every source, the BTM decoder, switching, snapshot and choices.
 - `app/UI.swift`: the SwiftUI page (CAMERA language: words, colour is the state).
 - `app/Updater.swift`: kits/mac-updater, repo set.
+- `app/Maintenance.swift`, `app/MaintenanceLive.swift`, `tests/`: MAINTENANCE (v9), see above.
 - `tools/check_one_title.sh`, `tools/make_icon.swift`, `build.sh`, `Info.plist`.
 
 ## Found on this Mac, 21.11.2026

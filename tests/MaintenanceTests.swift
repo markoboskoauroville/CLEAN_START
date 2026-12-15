@@ -241,6 +241,12 @@ func runAll() {
         i.windows = [MWindow(pid: claude.pid, owner: "Claude", layer: 0, alpha: 1, x: 0, y: 25, w: 976, h: 1415)]
         f = Maint.diagnose(i, pol).findings
         check(ids(f) == ["front.900"] && f[0].safety == .ask && f[0].pid == claude.pid && f[0].bundlePath == "/Applications/Claude.app", "front app without a window: offers Claude: \(f.map { $0.what })")
+        // the master's real case 08:20: Firefox in front, its only window on another Space (listed by OptionAll only)
+        i.frontPID = firefox.pid
+        i.frontElsewhere = [MWindow(pid: firefox.pid, owner: "Firefox", name: "WhatsApp", layer: 0, alpha: 1, x: 0, y: 25, w: 2560, h: 1415)]
+        f = Maint.diagnose(i, pol).findings
+        check(ids(f) == ["elsewhere.901"] && f[0].action == .bringHere && f[0].safety == .ask && f[0].pid == firefox.pid, "Firefox on another desktop: bring it here: \(ids(f))")
+        check(f[0].what.contains("another desktop") && f[0].fix.contains("BiDi") && f[0].fix.contains("never closed"), "words: \(f[0].what) / \(f[0].fix)")
         i.frontPID = me.pid
         check(Maint.diagnose(i, pol).findings.isEmpty, "Clean Start in front is never judged")
     }

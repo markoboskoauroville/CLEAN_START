@@ -194,6 +194,19 @@ final class Maintainer {
         }
         i.frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
         if i.frontPID == getpid(), let o = lastOtherFront, Maintainer.alive(o) { i.frontPID = o }
+        if let fp = i.frontPID, let all = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] {
+            let shown = Set(i.windows.filter { $0.pid == fp }.map { "\($0.x),\($0.y),\($0.w),\($0.h),\($0.name)" })
+            i.frontElsewhere = all.compactMap { d -> MWindow? in
+                guard (d[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == fp, (d[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
+                      (d[kCGWindowIsOnscreen as String] as? NSNumber)?.boolValue != true,
+                      let b = d[kCGWindowBounds as String] as? [String: Any] else { return nil }
+                func n(_ k: String) -> Double { (b[k] as? NSNumber)?.doubleValue ?? 0 }
+                let w = MWindow(pid: fp, owner: d[kCGWindowOwnerName as String] as? String ?? "", name: d[kCGWindowName as String] as? String ?? "",
+                                layer: 0, alpha: (d[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1, x: n("X"), y: n("Y"), w: n("Width"), h: n("Height"))
+                guard w.w >= 300, w.h >= 200, w.alpha > 0.05, !shown.contains("\(w.x),\(w.y),\(w.w),\(w.h),\(w.name)") else { return nil }
+                return w
+            }
+        }
         var la = [Double](repeating: 0, count: 3)
         if getloadavg(&la, 3) == 3 { i.loadAvg = la }
         i.cpuCount = ProcessInfo.processInfo.activeProcessorCount
@@ -281,6 +294,7 @@ final class Maintainer {
         case .restartFinder: return "/usr/bin/killall Finder"
         case .releaseGuard: return "~/.local/bin/macro release-all"
         case .bringFront: return "open -a \(shq(x.bundlePath))"
+        case .bringHere: return x.bundleID == "org.mozilla.firefox" ? "WebDriver BiDi browsingContext.create {type: window} on 127.0.0.1:${FIREFOXCTL_PORT:-9223}" : "macro ax-window \(shq(x.app)) unminimize || macro ax-menu \(shq(x.app)) 'File > New Window'"
         case .none: return "# nothing"
         }
     }
@@ -342,6 +356,77 @@ final class Maintainer {
         return (false, "asked \(name) to come forward; the app in front is still \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")")
     }
 
+    /// How many normal windows of this app are on the current desktop now.
+    static func windowsHere(_ pid: Int32) -> Int {
+        Maintainer.windows().filter { $0.pid == pid && $0.layer == 0 && $0.w >= 100 && $0.h >= 100 && $0.alpha > 0.05 }.count
+    }
+
+    /// The app's window is on another Space (master, 15.12.2026 08:20): open -a makes it the front app but leaves the window
+    /// there. A NEW window opens on the current Space and the old one is never closed (drafts). Firefox: WebDriver BiDi
+    /// browsingContext.create {type: "window"}; other apps: un-minimize, else File > New Window (or File > New) by Macro
+    /// Recorder's AX menu. Read back: a window of the app on this desktop.
+    static func bringHere(pid: Int32, bundleID: String, name: String, path: String) -> (ok: Bool, words: String) {
+        if windowsHere(pid) > 0 { return (true, "\(name) already has a window here") }
+        var tried: [String] = []
+        if bundleID == "org.mozilla.firefox" {
+            let env = ProcessInfo.processInfo.environment["FIREFOXCTL_PORT"].flatMap { Int($0) }
+            for port in [env, 9223, 9222].compactMap({ $0 }) {
+                let r = bidiNewWindow(port: port)
+                tried.append("BiDi \(port): \(r)")
+                if r == "ok" { break }
+            }
+        } else {
+            let m = NSHomeDirectory() + "/.local/bin/macro"
+            let u = runTimed(m, ["ax-window", name, "unminimize"], 15)
+            tried.append("unminimize \(u.status)")
+            if windowsHere(pid) == 0 {
+                for item in ["File > New Window", "File > New"] {
+                    let r = runTimed(m, ["ax-menu", name, item], 15)
+                    tried.append("\(item) \(r.status)")
+                    Thread.sleep(forTimeInterval: 1)
+                    if windowsHere(pid) > 0 { break }
+                }
+            }
+        }
+        if !path.isEmpty { _ = runTimed("/usr/bin/open", ["-a", path], 10) }
+        let end = Date().addingTimeInterval(5)
+        while Date() < end { if windowsHere(pid) > 0 { return (true, "a \(name) window is on this desktop now (\(tried.joined(separator: "; "))); the old window was not closed") }; Thread.sleep(forTimeInterval: 0.3) }
+        return (false, "no \(name) window came to this desktop (\(tried.joined(separator: "; "))). By hand: right-click \(name) in the Dock > Options > Assign To > This Desktop")
+    }
+
+    /// One BiDi session: session.new, browsingContext.create {type: window}, session.end. "ok" or the reason.
+    static func bidiNewWindow(port: Int) -> String {
+        guard let url = URL(string: "ws://127.0.0.1:\(port)/session") else { return "bad url" }
+        let task = URLSession(configuration: .ephemeral).webSocketTask(with: url)
+        task.resume()
+        defer { task.cancel(with: .goingAway, reason: nil) }
+        func call(_ id: Int, _ method: String, _ params: [String: Any]) -> [String: Any]? {
+            guard let d = try? JSONSerialization.data(withJSONObject: ["id": id, "method": method, "params": params]) else { return nil }
+            let sent = DispatchSemaphore(value: 0)
+            var ok = false
+            task.send(.string(String(decoding: d, as: UTF8.self))) { e in ok = e == nil; sent.signal() }
+            guard sent.wait(timeout: .now() + 5) == .success, ok else { return nil }
+            let end = Date().addingTimeInterval(10)
+            while Date() < end {
+                let got = DispatchSemaphore(value: 0)
+                var msg: [String: Any]? = nil
+                task.receive { r in
+                    if case .success(.string(let s)) = r { msg = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [String: Any] }
+                    got.signal()
+                }
+                guard got.wait(timeout: .now() + 10) == .success, let m = msg else { return nil }
+                if (m["id"] as? Int) == id { return m }
+            }
+            return nil
+        }
+        guard let s = call(1, "session.new", ["capabilities": [String: Any]()]) else { return "no answer" }
+        if s["type"] as? String == "error" { return "session refused: \(s["message"] as? String ?? s["error"] as? String ?? "?")" }
+        let w = call(2, "browsingContext.create", ["type": "window"])
+        _ = call(3, "session.end", [:])
+        if let w, w["type"] as? String == "success" { return "ok" }
+        return "window not made: \(w?["message"] as? String ?? "no answer")"
+    }
+
     func fix(_ x: MFinding) -> (ok: Bool, words: String) {
         switch x.action {
         case .relaunch, .forceRelaunch, .quitReopen:
@@ -364,6 +449,8 @@ final class Maintainer {
             return (!after.held, after.held ? "macro release-all ran (\(r.status)) but the guard is still held" : "guard released")
         case .bringFront:
             return Maintainer.bringFront(x.bundlePath, bundleID: x.bundleID, name: x.app)
+        case .bringHere:
+            return Maintainer.bringHere(pid: x.pid, bundleID: x.bundleID, name: x.app, path: x.bundlePath)
         case .none:
             return (true, "nothing to do")
         }
