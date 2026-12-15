@@ -53,6 +53,15 @@ final class Maintainer {
 
     // MARK: reading the Mac
 
+    /// v10: apps with kit tap-guard switch their own taps off while they have no use for them; each writes its pid here.
+    static func guarded() -> [Int32] {
+        let dir = NSHomeDirectory() + "/.mantra/taps"
+        return ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".json") }.compactMap {
+            guard let d = FileManager.default.contents(atPath: dir + "/" + $0),
+                  let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return nil }
+            return (o["pid"] as? NSNumber)?.int32Value
+        }
+    }
     static func taps() -> [MTap] {
         var n: UInt32 = 0
         var list = [CGEventTapInformation](repeating: CGEventTapInformation(), count: 256)
@@ -180,6 +189,7 @@ final class Maintainer {
             i.taps.append(Maintainer.taps())
             if k < 3 { Thread.sleep(forTimeInterval: 1.5) }
         }
+        i.guarded = Maintainer.guarded()
         let ps2 = Maintainer.ps()
         i.cpu = [ps1, ps2].map { t in Dictionary(uniqueKeysWithValues: t.map { (String($0.key), $0.value.cpu) }) }
         i.guardLast = Maintainer.guardStatus()

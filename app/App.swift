@@ -21,7 +21,7 @@
 import AppKit
 import SwiftUI
 
-let VERSION = 9
+let VERSION = 10
 let APP_NAME = "Clean Start (Mantra)"
 let RELEASES = "https://github.com/markoboskoauroville/CLEAN_START/releases/latest"
 

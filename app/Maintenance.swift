@@ -41,6 +41,7 @@ struct MWindow: Codable, Equatable {
 
 struct MInputs: Codable {
     var taps: [[MTap]] = []                // several reads, oldest first
+    var guarded: [Int32]? = nil            // v10: processes whose taps are kit tap-guard (~/.mantra/taps): a tap of theirs that is off is off on purpose
     var secureInputPID: Int32? = nil       // ioreg kCGSSessionSecureInputPID
     var windows: [MWindow] = []            // on screen, front to back
     var screens: [[Double]] = []           // [width, height] of every screen
@@ -265,13 +266,14 @@ enum Maint {
                 let c = classify(p)
                 if t.enabled && before.enabled && t.avgMs >= pol.tapMs && before.avgMs >= pol.tapMs {
                     seen.insert(t.pid)
-                    let s = c == .system ? MSafety.report : safety(c, pol)
+                    // v10 (15.12.2026): told, never acted on. macOS counts this figure from the events' own stamps; it showed
+                    // seconds on watchers that took microseconds (LESSONS 27), so no app is quit because of it.
                     out.append(make("tap.\(t.pid)", "slow input tap", p,
-                                    what: "\(p.name) watches your \(watches(t.mask)) and holds each one about \(ms(t.avgMs)) (highest \(ms(t.maxMs)); a healthy watcher takes under 1 ms).",
-                                    effect: "Every \(watches(t.mask) == "keys" ? "key" : "click and key") waits for it: windows do not come to the front, clicks in Path Finder and other apps get lost.",
-                                    fix: s == .report ? "nothing (an Apple process); restart the Mac if it stays." : relaunchWords(p) + ".",
-                                    safety: s, action: .relaunch))
-                } else if !t.enabled && !before.enabled && c != .system {
+                                    what: "macOS says \(watches(t.mask)) pass \(p.name)'s watch after about \(ms(t.avgMs)) (highest \(ms(t.maxMs))). This figure alone does not prove that \(p.name) is the cause.",
+                                    effect: "If \(watches(t.mask) == "keys" ? "keys" : "clicks and keys") really feel late, \(p.name) is one of the apps they wait for.",
+                                    fix: "nothing automatic. If your input is late, quit \(p.name) yourself and see whether it gets better.",
+                                    safety: .report, action: .none))
+                } else if !t.enabled && !before.enabled && c != .system && !(i.guarded ?? []).contains(t.pid) {
                     seen.insert(t.pid)
                     let s = c == .own ? MSafety.auto : MSafety.report
                     out.append(make("tapoff.\(t.pid)", "input tap switched off", p,

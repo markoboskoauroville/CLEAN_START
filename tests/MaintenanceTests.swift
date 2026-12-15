@@ -54,15 +54,15 @@ func runAll() {
         i.taps = [r1, r1]
         let (f, _) = Maint.diagnose(i, pol)
         check(ids(f) == ["tap.61984", "tap.65401", "tap.8156"], "three slow own taps found, got \(ids(f))")
-        check(f.allSatisfy { $0.safety == .auto && $0.action == .relaunch && $0.cls == .own }, "own apps are fixed without asking by relaunch")
+        check(f.allSatisfy { $0.safety == .report && $0.action == MAction.none && $0.cls == .own }, "v10: a slow figure is told, no app is quit for it")
         let a = f.first { $0.pid == assistant.pid }!
         check(a.what.contains("keys and clicks") && a.what.contains("1358 ms") && a.what.contains("283000 ms"), "plain words name what it watches and how long: \(a.what)")
-        check(a.effect.contains("click and key"), "effect for a click watcher")
+        check(a.effect.contains("clicks and keys"), "effect for a click watcher")
         let g = f.first { $0.pid == g815.pid }!
-        check(g.fix.contains("--background"), "G815 Lights is opened again with --background: \(g.fix)")
+        check(g.fix.hasPrefix("nothing automatic"), "nothing automatic: \(g.fix)")
         check(g.bundlePath.hasSuffix("G815 Lights.app"), "relaunch path kept")
         let m = f.first { $0.pid == macro.pid }!
-        check(m.effect.hasPrefix("Every key"), "keys-only watcher says key: \(m.effect)")
+        check(m.effect.hasPrefix("If keys really"), "keys-only watcher says keys: \(m.effect)")
     }
 
     // 2. Slow only in the last read (it is recovering) or only in the first: no finding. Exactly at the threshold: found.
@@ -82,18 +82,17 @@ func runAll() {
         check(Maint.diagnose(i, pol).findings.isEmpty, "a tap whose process is gone is skipped")
     }
 
-    // 3. Who decides: Live always asks (even with the switch on), Apple processes are only reported, other apps ask unless the switch.
+    // 3. The same for every class of app, with the switch on too: a slow figure is only reported.
     do {
         var i = base()
         let r = [tap(1, live, avg: 200), tap(2, uad, avg: 300), tap(3, kensington, avg: 400)]
         i.taps = [r, r]
         let f = Maint.diagnose(i, pol).findings
-        check(f.first { $0.pid == live.pid }?.safety == .ask, "Ableton Live asks")
         check(f.first { $0.pid == uad.pid }?.safety == .report && f.first { $0.pid == uad.pid }?.action == MAction.none, "Apple process: report only, no action")
-        check(f.first { $0.pid == kensington.pid }?.safety == .ask, "another vendor's helper asks by default")
+        check(f.count == 3 && f.allSatisfy { $0.safety == .report && $0.action == MAction.none }, "all three reported only")
         let f2 = Maint.diagnose(i, polYes).findings
-        check(f2.first { $0.pid == live.pid }?.safety == .ask, "Ableton Live asks even with fix without asking")
-        check(f2.first { $0.pid == kensington.pid }?.safety == .auto, "other helper fixed when the switch is on")
+        check(f2.count == 3 && f2.allSatisfy { $0.safety == .report && $0.action == MAction.none }, "reported only, with fix without asking too")
+        check(Maint.safety(.protected, polYes) == .ask && Maint.safety(.other, polYes) == .auto && Maint.safety(.other, pol) == .ask, "who decides, for the other checks")
     }
 
     // 4. A filter tap that macOS switched off: own app relaunched, other only reported; listen-only ignored.
@@ -105,6 +104,8 @@ func runAll() {
         check(ids(f) == ["tapoff.510", "tapoff.8156"], "switched-off filter taps found: \(ids(f))")
         check(f.first { $0.pid == macro.pid }?.safety == .auto, "own: relaunched")
         check(f.first { $0.pid == kensington.pid }?.safety == .report, "other: reported")
+        i.guarded = [macro.pid]
+        check(ids(Maint.diagnose(i, pol).findings) == ["tapoff.510"], "v10: a tap-guard app switches its tap off on purpose: healthy")
     }
 
     // 5. Secure Input.

@@ -42,13 +42,13 @@ The checks, in order:
 1. **Macro Recorder's guard** held at the start AND the end of the check → `macro release-all` (auto).
 2. **Input event taps** (CGGetEventTapList, read four times 1.5 s apart). Only ACTIVE (filter, options 0) taps: every event waits
    for them; listen-only taps never block. Slow = avg ≥ 50 ms in both last reads. Two cases:
-   - **one watcher slow** → that app is quit and opened again with its exact arguments (sysctl KERN_PROCARGS2; G815 Lights
-     `--background`, Macro Recorder `--login`); auto for Mantra's own apps, asks for others, Apple's only reported;
+   - **one watcher slow** → since v10 REPORTED ONLY, nothing is quit: macOS's figure is no proof (LESSONS 27);
    - **several with the SAME delay** (within 1 % or 2 ms, in both reads) → ONE finding "input arrives late": the events are late
      before any tap sees them, so nothing is relaunched; it lists the suspects upstream: Karabiner virtual HID driver, Kensington
      Konductor (TB and DK), Logitech G HUB, Logi Options+, BetterTouchTool, SteerMouse, the guard held (it swallows and replays
      keys), WindowServer / coreaudiod / hidd ≥ 60 % CPU, load ≥ 0.8 × cores.
-   - an active tap macOS switched off (too slow / lost permission) → relaunch for Mantra's own apps.
+   - an active tap macOS switched off (too slow / lost permission) → relaunch for Mantra's own apps; not for apps with kit
+     tap-guard (pid in ~/.mantra/taps/*.json): they switch an idle tap off themselves (v10).
 3. **Secure Input** (ioreg `kCGSSessionSecureInputPID`): names the app; fix = quit gently (its own quit, then TERM, never KILL; Chrome
    closes with tabs saved) and open again. Browsers ask unless "fix without asking"; the app in front always asks (he may be typing
    a password); loginwindow (screen locked) is normal.

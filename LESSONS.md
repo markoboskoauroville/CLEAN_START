@@ -71,3 +71,9 @@ Every mistake met on the way, and what it taught. Newest last.
 26. **15.12.2026, "the app will not come forward" can be a window on another Space.** Firefox's only window was on another desktop of
     the BenQ: absent from CGWindowListCopyWindowInfo(OnScreenOnly), present in OptionAll; `open -a` made Firefox the front app and showed
     nothing. A new window (BiDi browsingContext.create) opened on the current Space. MAINTENANCE compares the two lists for the front app.
+27. **15.12.2026 (v10), macOS's tap latency is no evidence against an app.** CGGetEventTapList counts from the events' own time stamps, so
+    late, replayed or posted events make a watcher look slow: it said 829 to 3163 ms while a probe at the end of the chain measured
+    keys and clicks 1 to 3 ms late (highest 15 ms). An app is judged by its own clock around its own callback (kit tap-guard). MAINTENANCE reports
+    the figure and quits nothing because of it. Supersedes the "only a watcher slow on its own is relaunched" of 23.
+28. **15.12.2026 (v10), a tap that is off can be healthy.** Apps with kit tap-guard switch a tap off while it has no job. Clean Start v9 would
+    relaunch them, so v10 goes in BEFORE the first of them.

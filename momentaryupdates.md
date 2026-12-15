@@ -41,3 +41,6 @@ restart, his own switch choices remembered across mode changes. Built by a worke
    second; Google Chrome holding Secure Input since 13.12. Later the same morning (master, 08:14): Macro Recorder and G815
    Lights with the SAME delay in every read, even after a fresh relaunch, so the delay is upstream of both; MAINTENANCE now
    tells the two cases apart and looks upstream for the second. See TAKEOVER "MAINTENANCE (v9)".
+
+   **v10 (15.12.2026):** a slow input tap is reported, no app is relaunched for it (macOS's figure is no proof); an idle tap of a tap-guard
+   app is healthy. Built by GitHub, installed when the master releases the Mac.
