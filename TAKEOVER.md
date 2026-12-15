@@ -308,3 +308,5 @@ daemons inside apps 1 · system extensions 12 (read only) · other 0 · Apple it
   System Events (paths and hidden flags) matched the BTM list exactly.
 - That `launchctl disable gui/<uid>/<id>` stops an SMAppService login item at the next login (launchd documents the off
   list for every job it loads; not watched across a login here).
+
+Installed 15.12.2026 in /Applications (the version before: ~/Backups/INPUT_TAPS_2026-12-15).
