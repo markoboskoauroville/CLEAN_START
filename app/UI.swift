@@ -1,14 +1,18 @@
 // UI.swift: the window. CAMERA language (MANTRA_MANIFEST language-camera.md): words, no boxes, colour is the state
-// (green on, grey off, amber warning or needs you). Two choices on the first screen: CLEAN START | FULL START.
+// (green on, grey off, amber warning or needs you), in COPPER colours from v9 (modules/copper-design-language.md:
+// charcoal ground, off-white text, copper accent for MAINTENANCE and its FIX buttons, red only for a failure).
+// The first screen: CLEAN START | FULL START | RESTART | MAINTENANCE.
 // The list sits behind its groups, each a folder with a one-line "what is inside" (simple-first.md).
 import AppKit
 import SwiftUI
 
 enum Palette {
-    static let ground = Color(red: 0x0E / 255, green: 0x10 / 255, blue: 0x13 / 255)
-    static let white = Color(red: 0xE8 / 255, green: 0xEA / 255, blue: 0xED / 255)
+    static let ground = Color(red: 0x15 / 255, green: 0x15 / 255, blue: 0x17 / 255)     // COPPER --bg
+    static let white = Color(red: 0xEC / 255, green: 0xE8 / 255, blue: 0xE4 / 255)      // COPPER --text
     static let green = Color(red: 0x33 / 255, green: 0xD1 / 255, blue: 0x7A / 255)
-    static let grey = Color(red: 0x7A / 255, green: 0x80 / 255, blue: 0x87 / 255)
+    static let grey = Color(red: 0x9A / 255, green: 0x9C / 255, blue: 0xA0 / 255)       // COPPER --muted
+    static let copper = Color(red: 0xE8 / 255, green: 0xA0 / 255, blue: 0x7A / 255)     // COPPER --accent
+    static let red = Color(red: 0xFF / 255, green: 0x4A / 255, blue: 0x3A / 255)        // COPPER errors only
     static let amber = Color(red: 0xE8 / 255, green: 0xA3 / 255, blue: 0x3D / 255)
     static let dark = Color(red: 0x33 / 255, green: 0x38 / 255, blue: 0x3E / 255)
     static let line = Color.white.opacity(0.10)
@@ -26,9 +30,16 @@ final class Model: ObservableObject {
     private var pending: ((Bool) -> Engine.Outcome)? = nil
     @Published var open: Set<Kind> = []
     private var scanning = false
+    // MAINTENANCE (v9)
+    let maint: Maintainer
+    @Published var maintBusy = false
+    @Published var maintReport: MReport? = nil
+    @Published var fixWithoutAsking = false
 
     init(engine: Engine) {
         self.engine = engine
+        maint = Maintainer(store: engine.store, isTest: engine.isTest)
+        fixWithoutAsking = maint.policy.fixWithoutAsking
         if ProcessInfo.processInfo.environment["CLEANSTART_EXPAND"] == "1" { open = Set(Kind.allCases) }
     }
 
@@ -67,6 +78,35 @@ final class Model: ObservableObject {
         if yes { status = engine.restart() } else { status = ["Cancelled: the Mac was not restarted."] }
     }
     func set(_ i: StartItem, _ on: Bool) { run { _ in self.engine.set(i.id, on: on) } }
+
+    /// MAINTENANCE: about five seconds of reading, then the safe fixes; the rest waits for a click on FIX.
+    func maintain() {
+        guard !maintBusy else { return }
+        maintBusy = true
+        maintReport = nil
+        DispatchQueue.global(qos: .userInitiated).async {
+            let r = self.maint.run(dry: false)
+            DispatchQueue.main.async { self.maintReport = r; self.maintBusy = false }
+        }
+    }
+    func maintFix(_ f: MFinding) {
+        guard !maintBusy else { return }
+        maintBusy = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            let x = self.maint.fixOne(f)
+            DispatchQueue.main.async {
+                if var r = self.maintReport, let k = r.findings.firstIndex(where: { $0.id == f.id }) { r.findings[k] = x; self.maintReport = r }
+                self.maintBusy = false
+            }
+        }
+    }
+    func maintLeave(_ f: MFinding) {
+        maint.log("leave \(f.id) \(f.app) (his click)")
+        if var r = maintReport, let k = r.findings.firstIndex(where: { $0.id == f.id }) {
+            r.findings[k].state = "left"; r.findings[k].result = "left as it is (your choice)"; maintReport = r
+        }
+    }
+    func setFixWithoutAsking(_ on: Bool) { fixWithoutAsking = on; maint.setFixWithoutAsking(on) }
     func answer(_ yes: Bool) {
         guard let job = pending else { return }
         pending = nil
@@ -152,7 +192,7 @@ struct ContentView: View {
                         ScrollView(.vertical) { page(width: g.size.width).padding(.vertical, 14) }
                     }
                 }
-                .frame(minWidth: 520, maxWidth: .infinity, minHeight: 420, maxHeight: .infinity)
+                .frame(minWidth: 660, maxWidth: .infinity, minHeight: 420, maxHeight: .infinity)
                 .background(Palette.ground)
                 .ignoresSafeArea(.container, edges: .top)
             }
@@ -237,10 +277,15 @@ struct ModeBlock: View {
                 Text("|").font(mono(20)).foregroundColor(Palette.dark)
                 WordButton(word: "RESTART", color: Palette.grey, size: 20, id: "restart",
                            label: "Restart: restart the whole Mac now, apps are asked to save") { m.restartPressed() }
+                Text("|").font(mono(20)).foregroundColor(Palette.dark)
+                WordButton(word: "MAINTENANCE", color: m.maintBusy ? Palette.grey : Palette.copper, size: 20, id: "maintain",
+                           label: "Maintenance: find what makes the Mac stop answering and fix it") { m.maintain() }
+                    .disabled(m.maintBusy)
                 Spacer(minLength: 0)
                 if m.busy { Text("WORKING").font(mono(12, .bold)).foregroundColor(Palette.amber) }
             }
-            .disabled(m.busy || s.items.isEmpty)
+            .disabled(m.busy)
+            MaintenanceView(m: m)
             Text(nowLine).font(mono(12)).foregroundColor(Palette.white).fixedSize(horizontal: false, vertical: true)
             Text("CLEAN START switches every item below off for the next login and boot; what runs now keeps running until you restart. FULL START brings back everything that was on before the first CLEAN START (it asks for your administrator password once), except what you switched yourself; restart the Mac after either. Apple's own items are never touched.")
                 .font(.system(size: 11)).foregroundColor(Palette.grey).fixedSize(horizontal: false, vertical: true)
@@ -386,6 +431,94 @@ struct RowView: View {
                 }
             }
             Spacer(minLength: 0)
+        }
+    }
+}
+
+/// MAINTENANCE's findings: what is wrong, what it does to you, what was done; FIX | LEAVE where it waits for a click.
+struct MaintRow: View {
+    @ObservedObject var m: Model
+    let f: MFinding
+
+    func colour(_ f: MFinding) -> Color {
+        switch f.state {
+        case "fixed": return Palette.green
+        case "failed": return Palette.red
+        default: return f.safety == .report ? Palette.grey : Palette.copper
+        }
+    }
+    func stateWord(_ f: MFinding) -> String {
+        switch f.state {
+        case "fixed": return "FIXED"
+        case "failed": return "FAILED"
+        case "would": return "WOULD FIX"
+        default: return f.safety == .report ? "NOTED" : (f.safety == .ask ? "ASKS YOU" : "LEFT")
+        }
+    }
+    var waits: Bool { f.safety == .ask && f.state != "fixed" && f.state != "would" && !f.result.hasPrefix("left as it is") }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text(stateWord(f)).font(mono(10, .bold)).foregroundColor(colour(f)).frame(width: 66, alignment: .leading).padding(.top, 1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(f.what).font(mono(12, .bold)).foregroundColor(Palette.white).fixedSize(horizontal: false, vertical: true)
+                Text("What it does to you: " + f.effect).font(.system(size: 11)).foregroundColor(Palette.grey).fixedSize(horizontal: false, vertical: true)
+                Text((f.state == "fixed" ? "Done: " : "Fix: ") + f.fix).font(.system(size: 11)).foregroundColor(Palette.grey).fixedSize(horizontal: false, vertical: true)
+                if !f.result.isEmpty {
+                    Text(f.result).font(.system(size: 11)).foregroundColor(colour(f)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                }
+                if waits {
+                    HStack(spacing: 10) {
+                        WordButton(word: "FIX", color: Palette.copper, id: "maintain.fix.\(f.id)", label: "Fix: " + f.fix) { m.maintFix(f) }
+                        Text("|").font(mono(12)).foregroundColor(Palette.dark)
+                        WordButton(word: "LEAVE", color: Palette.grey, id: "maintain.leave.\(f.id)", label: "Leave \(f.app) as it is") { m.maintLeave(f) }
+                    }
+                    .disabled(m.maintBusy)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityIdentifier("maintain.finding.\(f.id)")
+    }
+}
+
+struct MaintenanceView: View {
+    @ObservedObject var m: Model
+
+    var summary: String {
+        guard let r = m.maintReport else { return "" }
+        let fixed = r.findings.filter { $0.state == "fixed" }.count
+        if r.findings.isEmpty { return "Nothing wrong found (\(r.taken))." }
+        return "Found \(r.findings.count), fixed \(fixed), left \(r.findings.count - fixed)." + (r.dry ? " Test mode: nothing was changed." : "")
+    }
+
+    var body: some View {
+        if m.maintBusy || m.maintReport != nil {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("MAINTENANCE").font(mono(13, .bold)).foregroundColor(Palette.copper).accessibilityAddTraits(.isHeader)
+                if m.maintBusy && m.maintReport == nil {
+                    Text("Checking: who watches your keys and clicks and how long they hold them, Secure Input, windows over the screen, Macro Recorder's guard, apps that do not answer, CPU, memory, disk. About five seconds.")
+                        .font(.system(size: 11)).foregroundColor(Palette.grey).fixedSize(horizontal: false, vertical: true)
+                }
+                if let r = m.maintReport {
+                    Text(summary)
+                        .font(mono(12)).foregroundColor(Palette.white).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("maintain.summary")
+                    ForEach(r.findings) { f in MaintRow(m: m, f: f) }
+                    ForEach(Array(r.notes.enumerated()), id: \.offset) { _, n in
+                        Text(n).font(.system(size: 11)).foregroundColor(Palette.grey).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                HStack(spacing: 8) {
+                    Toggle("", isOn: Binding(get: { m.fixWithoutAsking }, set: { m.setFixWithoutAsking($0) }))
+                        .toggleStyle(.switch).labelsHidden().controlSize(.small).tint(Palette.copper)
+                        .accessibilityLabel("Fix without asking").accessibilityIdentifier("maintain.noask")
+                    Text("Fix without asking: browsers and other apps too. Ableton Live, Resolve, Logic, Firefox, Claude and the terminals always ask; Mantra's own apps, the Dock, Finder and the guard are always fixed at once.")
+                        .font(.system(size: 11)).foregroundColor(m.fixWithoutAsking ? Palette.copper : Palette.grey).fixedSize(horizontal: false, vertical: true)
+                }
+                Text("Log: \(m.maint.logURL.path)").font(mono(10)).foregroundColor(Palette.grey.opacity(0.8)).textSelection(.enabled)
+            }
+            .padding(.vertical, 4)
         }
     }
 }

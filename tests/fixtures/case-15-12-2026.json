@@ -1,0 +1,220 @@
+{
+ "taps": [
+  [
+   {
+    "id": 1868423919,
+    "pid": 8156,
+    "filter": true,
+    "enabled": true,
+    "avgMs": 1343.0,
+    "maxMs": 5200.0,
+    "mask": 19456
+   },
+   {
+    "id": 1451042659,
+    "pid": 65401,
+    "filter": true,
+    "enabled": true,
+    "avgMs": 1358.0,
+    "maxMs": 283000.0,
+    "mask": 33557514
+   },
+   {
+    "id": 379461075,
+    "pid": 61984,
+    "filter": true,
+    "enabled": true,
+    "avgMs": 2625.0,
+    "maxMs": 9000.0,
+    "mask": 23552
+   },
+   {
+    "id": 1189641421,
+    "pid": 388,
+    "filter": false,
+    "enabled": false,
+    "avgMs": 0.0,
+    "maxMs": 0.0,
+    "mask": 7168
+   }
+  ],
+  [
+   {
+    "id": 1868423919,
+    "pid": 8156,
+    "filter": true,
+    "enabled": true,
+    "avgMs": 1343.0,
+    "maxMs": 5200.0,
+    "mask": 19456
+   },
+   {
+    "id": 1451042659,
+    "pid": 65401,
+    "filter": true,
+    "enabled": true,
+    "avgMs": 1358.0,
+    "maxMs": 283000.0,
+    "mask": 33557514
+   },
+   {
+    "id": 379461075,
+    "pid": 61984,
+    "filter": true,
+    "enabled": true,
+    "avgMs": 2625.0,
+    "maxMs": 9000.0,
+    "mask": 23552
+   },
+   {
+    "id": 1189641421,
+    "pid": 388,
+    "filter": false,
+    "enabled": false,
+    "avgMs": 0.0,
+    "maxMs": 0.0,
+    "mask": 7168
+   }
+  ]
+ ],
+ "secureInputPID": 900,
+ "windows": [
+  {
+   "pid": 9808,
+   "owner": "Dock",
+   "name": "Dock",
+   "layer": 20,
+   "alpha": 1.0,
+   "x": 0,
+   "y": 0,
+   "w": 2560,
+   "h": 1440
+  }
+ ],
+ "screens": [
+  [
+   2560,
+   1440
+  ],
+  [
+   1512,
+   982
+  ]
+ ],
+ "guardFirst": "{\"lock\": \"off\", \"owner\": \"\"}",
+ "guardLast": "{\"lock\": \"off\", \"owner\": \"\"}",
+ "cpu": [
+  {
+   "8156": 2.0
+  },
+  {
+   "8156": 1.0
+  }
+ ],
+ "procs": [
+  {
+   "pid": 8156,
+   "name": "Macro Recorder (Mantra)",
+   "bundleID": "community.auroville.macrorecorder",
+   "bundlePath": "/Applications/Macro Recorder (Mantra).app",
+   "exe": "",
+   "args": [
+    "--login"
+   ],
+   "isApp": true,
+   "rssMB": 100.0
+  },
+  {
+   "pid": 65401,
+   "name": "Ableton Live Assistant (Mantra)",
+   "bundleID": "community.auroville.abletonliveactions",
+   "bundlePath": "/Applications/Ableton Live Assistant (Mantra).app",
+   "exe": "",
+   "args": [],
+   "isApp": true,
+   "rssMB": 100.0
+  },
+  {
+   "pid": 61984,
+   "name": "G815 Lights",
+   "bundleID": "community.auroville.g815lights",
+   "bundlePath": "/Users/markobosko/Developer/G815_LIGHTS/build/G815 Lights.app",
+   "exe": "",
+   "args": [
+    "--background"
+   ],
+   "isApp": true,
+   "rssMB": 100.0
+  },
+  {
+   "pid": 900,
+   "name": "Google Chrome",
+   "bundleID": "com.google.Chrome",
+   "bundlePath": "/Applications/Google Chrome.app",
+   "exe": "",
+   "args": [],
+   "isApp": true,
+   "rssMB": 100.0
+  },
+  {
+   "pid": 700,
+   "name": "Live",
+   "bundleID": "com.ableton.live",
+   "bundlePath": "/Applications/Ableton Live 12 Suite.app",
+   "exe": "",
+   "args": [],
+   "isApp": true,
+   "rssMB": 4000
+  },
+  {
+   "pid": 50310,
+   "name": "Firefox",
+   "bundleID": "org.mozilla.firefox",
+   "bundlePath": "/Applications/Firefox.app",
+   "exe": "",
+   "args": [],
+   "isApp": true,
+   "rssMB": 100.0
+  },
+  {
+   "pid": 9808,
+   "name": "Dock",
+   "bundleID": "com.apple.dock",
+   "bundlePath": "",
+   "exe": "/System/Library/CoreServices/Dock.app/Contents/MacOS/Dock",
+   "args": [],
+   "isApp": true,
+   "rssMB": 100.0
+  },
+  {
+   "pid": 388,
+   "name": "universalaccessd",
+   "bundleID": "",
+   "bundlePath": "",
+   "exe": "/usr/sbin/universalaccessd",
+   "args": [],
+   "isApp": false,
+   "rssMB": 100.0
+  },
+  {
+   "pid": 4242,
+   "name": "Clean Start (Mantra)",
+   "bundleID": "com.mantra.cleanstart",
+   "bundlePath": "/Applications/Clean Start (Mantra).app",
+   "exe": "",
+   "args": [],
+   "isApp": true,
+   "rssMB": 100.0
+  }
+ ],
+ "hangChecked": true,
+ "unresponsive": [
+  9808
+ ],
+ "memoryLevel": 1,
+ "diskFreeGB": 400.0,
+ "diskTotalGB": 2000.0,
+ "frontPID": 50310,
+ "selfPID": 4242,
+ "taken": "15.12.2026 (fixture: the case found that morning)"
+}

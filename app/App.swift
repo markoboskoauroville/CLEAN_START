@@ -8,6 +8,10 @@
 //   --restart                     RESTART (test mode: only writes would-restart.sh; real needs --yes-real)
 //   --skip-login-items            with --clean/--full: switch the rest when Automation is missing (the window asks)
 //   --shot <png> [--width N]      draw the window off screen into a PNG, every group open
+//   --maintain [--dry] [--yes id,id] [--inputs f.json] [--dump-inputs f.json]
+//                                 MAINTENANCE (v9): checks, fixes the safe findings (Mantra's own apps, Dock, Finder, the
+//                                 guard), the "ask" ones only when named in --yes; --dry and test mode change nothing.
+//                                 --inputs judges a saved picture of the Mac (tests); --dump-inputs saves the live one.
 // Test mode: CLEANSTART_TEST_PREFIX=<label prefix> (only labels with it are switched), CLEANSTART_TEST_DIR=<dir of dummy
 // plists>, CLEANSTART_STATE_DIR=<dir> (snapshot and choices kept apart from the real ones), CLEANSTART_TEST_FRAME=x,y,w,h,
 // CLEANSTART_TEST_SYSDIR=<dir> (dummies as system items: the root step), CLEANSTART_TEST_ROOT=cancel (refused password,
@@ -16,7 +20,7 @@
 import AppKit
 import SwiftUI
 
-let VERSION = 8
+let VERSION = 9
 let APP_NAME = "Clean Start (Mantra)"
 let RELEASES = "https://github.com/markoboskoauroville/CLEAN_START/releases/latest"
 
@@ -32,6 +36,29 @@ struct Main {
         if args.contains("--status") {
             _ = NSApplication.shared
             print(statusJSON(engine.scan(), engine))
+            exit(0)
+        }
+        if args.contains("--maintain") {
+            _ = NSApplication.shared
+            let m = Maintainer(store: engine.store, isTest: engine.isTest)
+            var given: MInputs? = nil
+            if let f = arg("--inputs") {
+                guard let d = FileManager.default.contents(atPath: f), let i = try? JSONDecoder().decode(MInputs.self, from: d) else {
+                    print("Cannot read inputs from \(f)"); exit(2)
+                }
+                given = i
+            }
+            if let f = arg("--dump-inputs") {
+                let i = given ?? m.probe()
+                let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
+                try? e.encode(i).write(to: URL(fileURLWithPath: f))
+                print("inputs written to \(f)")
+                given = i
+            }
+            let yes = Set((arg("--yes") ?? "").split(separator: ",").map(String.init))
+            let fake = arg("--inputs") != nil   // a saved picture is only judged, never acted on
+            let r = m.run(dry: args.contains("--dry") || fake, inputs: given, yes: yes)
+            print(r.text)
             exit(0)
         }
         if args.contains("--clean") || args.contains("--full") || args.contains("--normal") || args.contains("--set") || args.contains("--restart") {
@@ -100,14 +127,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationDidFinishLaunching(_ n: Notification) {
         buildMenu()
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 860, height: 760),
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 760),
                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                          backing: .buffered, defer: false)
         w.title = APP_NAME
         w.titleVisibility = .hidden
         w.titlebarAppearsTransparent = true
         w.isMovableByWindowBackground = true
-        w.contentMinSize = NSSize(width: 520, height: 420)
+        w.contentMinSize = NSSize(width: 660, height: 420)
         w.backgroundColor = NSColor(Palette.ground)
         w.delegate = self
         let host = NSHostingView(rootView: ContentView(m: model))

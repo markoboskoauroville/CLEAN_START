@@ -16,8 +16,20 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: MAINTENANCE tests (fake pictures of the Mac, nothing is quit)
+        run: |
+          mkdir -p build-tests
+          swiftc -O -swift-version 5 -parse-as-library -o build-tests/maint-tests app/Maintenance.swift tests/MaintenanceTests.swift
+          build-tests/maint-tests tests/fixtures/case-15-12-2026.json
       - name: Build
         run: SIGN=- NO_INSTALL=1 ./build.sh
+      - name: MAINTENANCE end to end on the fixture (test mode, judged only, never acted on)
+        run: |
+          export CLEANSTART_TEST_PREFIX=com.mantra.cleanstart.testdummy. CLEANSTART_STATE_DIR="$RUNNER_TEMP/cs"
+          out=$("build/$APP.app/Contents/MacOS/$APP" --maintain --inputs tests/fixtures/case-15-12-2026.json)
+          echo "$out"
+          echo "$out" | grep -q "Found 5, fixed 0"
+          test -f "$RUNNER_TEMP/cs/would-run-maintain.sh" && cat "$RUNNER_TEMP/cs/would-run-maintain.sh"
       - name: Pack
         run: cd build && ditto -c -k --keepParent "$APP.app" app.zip
       - name: Release (Latest)
