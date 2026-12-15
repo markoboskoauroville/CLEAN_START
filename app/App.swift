@@ -12,6 +12,7 @@
 //                                 MAINTENANCE (v9): checks, fixes the safe findings (Mantra's own apps, Dock, Finder, the
 //                                 guard), the "ask" ones only when named in --yes; --dry and test mode change nothing.
 //                                 --inputs judges a saved picture of the Mac (tests); --dump-inputs saves the live one.
+//   --front <App name | bundle id | path.app>   bring that app and its windows to the front (open -a), read back
 // Test mode: CLEANSTART_TEST_PREFIX=<label prefix> (only labels with it are switched), CLEANSTART_TEST_DIR=<dir of dummy
 // plists>, CLEANSTART_STATE_DIR=<dir> (snapshot and choices kept apart from the real ones), CLEANSTART_TEST_FRAME=x,y,w,h,
 // CLEANSTART_TEST_SYSDIR=<dir> (dummies as system items: the root step), CLEANSTART_TEST_ROOT=cancel (refused password,
@@ -37,6 +38,16 @@ struct Main {
             _ = NSApplication.shared
             print(statusJSON(engine.scan(), engine))
             exit(0)
+        }
+        if let name = arg("--front") {   // MAINTENANCE's "bring the app you are trying to use to the front"
+            _ = NSApplication.shared
+            let path = NSWorkspace.shared.urlForApplication(withBundleIdentifier: name)?.path
+                ?? NSWorkspace.shared.runningApplications.first { $0.localizedName == name }?.bundleURL?.path
+                ?? (name.hasSuffix(".app") ? name : "")
+            let r = Maintainer.bringFront(path, bundleID: name.contains(".") ? name : "", name: name)
+            Maintainer(store: engine.store, isTest: engine.isTest).log("front \(name) -> \(r.ok ? "ok" : "FAILED"): \(r.words)")
+            print(r.words)
+            exit(r.ok ? 0 : 1)
         }
         if args.contains("--maintain") {
             _ = NSApplication.shared
@@ -154,6 +165,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         DispatchQueue.main.async { self.enforceOneTitle() }
         if engine.isTest { print("window \(w.windowNumber)"); fflush(stdout) }
         model.refresh()
+        // MAINTENANCE judges the app Marko was using before he came here, not Clean Start itself.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] n in
+            guard let a = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication, a.processIdentifier != getpid() else { return }
+            self?.model.maint.lastOtherFront = a.processIdentifier
+        }
+        if let f = NSWorkspace.shared.frontmostApplication, f.processIdentifier != getpid() { model.maint.lastOtherFront = f.processIdentifier }
         if !engine.isTest || env["CLEANSTART_TEST_UPDATE"] == "1" {
             Updater.quiet = engine.isTest
             Updater.checkAtStart()

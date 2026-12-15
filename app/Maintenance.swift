@@ -56,6 +56,8 @@ struct MInputs: Codable {
     var frontPID: Int32? = nil
     var selfPID: Int32 = 0
     var taken: String = ""
+    var loadAvg: [Double]? = nil           // 1, 5, 15 minutes (added 15.12.2026; optional so older pictures still load)
+    var cpuCount: Int? = nil
 }
 
 struct MPolicy {
@@ -77,6 +79,7 @@ enum MAction: String, Codable {
     case restartDock     // killall Dock (macOS brings it back at once)
     case restartFinder   // killall Finder
     case releaseGuard    // macro release-all
+    case bringFront      // open -a the app: its windows come to the front (what fronted Firefox on 15.12.2026)
     case none
 }
 
@@ -163,6 +166,44 @@ enum Maint {
         return (held, d["owner"] as? String ?? "", d["text"] as? String ?? "")
     }
 
+    /// Two taps with the same delay in the same read: the events arrive late BEFORE either watcher sees them (Marko's master,
+    /// 15.12.2026 08:14: Macro Recorder 1558 ms and G815 Lights 1565 ms, the same in every read, even right after a fresh
+    /// relaunch of G815 Lights). Within 1 % or 2 ms counts as the same (the morning's 1343 / 1358 ms are 1.1 % apart: their own).
+    static func same(_ a: Double, _ b: Double) -> Bool { abs(a - b) <= max(2, 0.01 * max(a, b)) }
+
+    /// Programs that sit between the keyboard or mouse and macOS, or that post events of their own.
+    static let inputMiddlemen: [(match: String, words: String)] = [
+        ("pqrs", "Karabiner (virtual keyboard driver)"), ("karabiner", "Karabiner (virtual keyboard driver)"),
+        ("konductor", "Kensington Konnect / Konductor (trackball driver)"), ("kensington", "Kensington Konnect / Konductor (trackball driver)"),
+        ("lghub", "Logitech G HUB"), ("g hub", "Logitech G HUB"), ("logioptions", "Logi Options+"), ("logi options", "Logi Options+"),
+        ("bettertouchtool", "BetterTouchTool"), ("steermouse", "SteerMouse"), ("usboverdrive", "USB Overdrive"),
+        ("hammerspoon", "Hammerspoon"), ("keyboard maestro engine", "Keyboard Maestro Engine"), ("unnaturalscroll", "UnnaturalScrollWheels"),
+        ("mos.app", "Mos (scrolling)"), ("linearmouse", "LinearMouse")]
+
+    /// Everything upstream of the taps worth looking at, in plain words.
+    static func upstream(_ i: MInputs) -> [String] {
+        var w: [String] = []
+        var named = Set<String>()
+        for p in i.procs {
+            let hay = (p.name + " " + p.bundleID + " " + p.exe).lowercased()
+            for m in inputMiddlemen where hay.contains(m.match) && !named.contains(m.words) {
+                named.insert(m.words)
+                w.append("\(m.words) is running")
+            }
+        }
+        let g1 = guardHeld(i.guardFirst), g2 = guardHeld(i.guardLast)
+        if g1.held || g2.held { w.append("Macro Recorder's guard was held during the check (it swallows keys and replays them later)") }
+        if let c = i.cpu.last {
+            for p in i.procs where ["WindowServer", "coreaudiod", "hidd", "kernel_task"].contains(p.name) || p.exe.hasSuffix("/WindowServer") {
+                if let v = c[String(p.pid)], v >= 60 { w.append("\(p.name) at \(Int(v.rounded()))% CPU") }
+            }
+        }
+        if let l = i.loadAvg?.first, let n = i.cpuCount, n > 0, l >= Double(n) * 0.8 {
+            w.append(String(format: "the Mac is loaded (load %.1f on %d cores)", l, n))
+        }
+        return w
+    }
+
     static func relaunchWords(_ p: MProc) -> String {
         p.args.isEmpty ? "quit it and open it again" : "quit it and open it again with the same arguments (\(p.args.joined(separator: " ")))"
     }
@@ -197,6 +238,24 @@ enum Maint {
         if let last = i.taps.last {
             let prev = i.taps.count >= 2 ? i.taps[i.taps.count - 2] : last
             var seen = Set<Int32>()
+            // Slow in both reads; then the ones with the same delay as another are one upstream delay, not their fault.
+            let slow = last.filter { t in
+                guard t.filter, t.enabled, t.pid != i.selfPID, proc(t.pid) != nil, t.avgMs >= pol.tapMs else { return false }
+                let b = prev.first { $0.id == t.id } ?? t
+                return b.enabled && b.avgMs >= pol.tapMs
+            }
+            let shared = slow.filter { t in slow.contains { o in o.pid != t.pid && same(o.avgMs, t.avgMs) && same((prev.first { $0.id == o.id } ?? o).avgMs, (prev.first { $0.id == t.id } ?? t).avgMs) } }
+            if shared.count >= 2 {
+                let names = shared.compactMap { proc($0.pid)?.name }
+                let up = upstream(i)
+                shared.forEach { seen.insert($0.pid) }
+                let lead = shared[0]
+                out.append(MFinding(id: "tapshared", check: "input arrives late", app: names.joined(separator: " and "), pid: 0, cls: .system,
+                                    what: "\(names.joined(separator: " and ")) show the same delay, about \(ms(lead.avgMs)) (highest \(ms(shared.map { $0.maxMs }.max() ?? 0))), in every read: your keys and clicks already arrive late, before any of them sees them.",
+                                    effect: "Every click and key is late everywhere: windows do not come forward, clicks seem lost. Restarting these apps does not help.",
+                                    fix: "nothing automatic. Look upstream: " + (up.isEmpty ? "no input driver or load found; unplug and plug the keyboard and the trackball, then restart the Mac if it stays." : up.joined(separator: "; ") + ". Quit or unplug them one at a time and run MAINTENANCE again."),
+                                    safety: .report, action: .none))
+            }
             for t in last where t.filter && t.pid != i.selfPID {
                 guard let p = proc(t.pid), !seen.contains(t.pid) else { continue }
                 let before = prev.first { $0.id == t.id } ?? t
@@ -253,6 +312,38 @@ enum Maint {
                             effect: "Clicks can land on it instead of the window under it.",
                             fix: s == .report ? "nothing (an Apple process)." : (c == .own ? relaunchWords(p) + " (its overlay goes with it)." : "quit \(p.name) and open it again."),
                             safety: s, action: c == .own ? .relaunch : .quitReopen))
+        }
+
+        // 4b. The app in front cannot be seen (Marko, 15.12.2026: Firefox in front, its window behind a full-height Claude window).
+        if let fp = i.frontPID, fp != i.selfPID, let front = proc(fp) {
+            let normal = i.windows.filter { $0.layer == 0 && $0.pid != i.selfPID && $0.alpha > 0.05 && $0.w >= 100 && $0.h >= 100 && !systemOverlayOwners.contains($0.owner) }
+            let mine = normal.filter { $0.pid == fp }
+            let maxH = i.screens.map { $0.count == 2 ? $0[1] : 0 }.max() ?? 0
+            func covered(_ w: MWindow) -> MWindow? {
+                guard let k = normal.firstIndex(of: w) else { return nil }
+                return normal[..<k].first { c in
+                    guard c.pid != w.pid else { return false }
+                    let ix = max(0, min(c.x + c.w, w.x + w.w) - max(c.x, w.x)), iy = max(0, min(c.y + c.h, w.y + w.h) - max(c.y, w.y))
+                    return ix * iy >= 0.95 * w.w * w.h
+                }
+            }
+            if let top = normal.first, top.pid != fp, !front.name.isEmpty {
+                if mine.isEmpty {
+                    if !front.bundlePath.isEmpty && front.isApp {
+                        out.append(make("front.\(fp)", "app in front has no window", front,
+                                        what: "\(front.name) is the app in front but has no window on screen; the window you see on top is \(top.owner)'s.",
+                                        effect: "Keys go to \(front.name) while you look at \(top.owner); clicks seem to do nothing the first time.",
+                                        fix: "bring \(top.owner) to the front.", safety: .ask, action: .bringFront))
+                        if let tp = proc(top.pid) { out[out.count - 1].bundlePath = tp.bundlePath; out[out.count - 1].bundleID = tp.bundleID; out[out.count - 1].app = tp.name; out[out.count - 1].pid = tp.pid }
+                    }
+                } else if mine.allSatisfy({ covered($0) != nil }), let cover = covered(mine[0]) {
+                    let tall = maxH > 0 && cover.h >= 0.9 * maxH ? "full-height " : ""
+                    out.append(make("hidden.\(fp)", "app in front is hidden", front,
+                                    what: "\(front.name) is the app in front, but its window\(mine.count == 1 ? " lies" : "s lie") behind a \(tall)\(cover.owner) window.",
+                                    effect: "You type into \(front.name) and cannot see it; it looks as if \(front.name) will not come forward.",
+                                    fix: "bring \(front.name)'s windows to the front (open -a, what worked on 15.12.2026).", safety: .auto, action: .bringFront))
+                }
+            }
         }
 
         // 5. Apps that do not answer.

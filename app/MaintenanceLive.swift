@@ -18,6 +18,9 @@ final class Maintainer {
     let store: Store
     let isTest: Bool
     var policy: MPolicy
+    /// The app that was in front before Clean Start (pressing MAINTENANCE brings Clean Start forward; the check is about
+    /// the app Marko was trying to use). Set by the window's activation observer.
+    var lastOtherFront: Int32? = nil
     var settingsURL: URL { store.dir.appendingPathComponent("maintenance-settings.json") }
     var logURL: URL { store.dir.appendingPathComponent("maintenance-log.txt") }
 
@@ -190,6 +193,10 @@ final class Maintainer {
             i.diskTotalGB = Double(v.volumeTotalCapacity ?? 0) / 1e9
         }
         i.frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        if i.frontPID == getpid(), let o = lastOtherFront, Maintainer.alive(o) { i.frontPID = o }
+        var la = [Double](repeating: 0, count: 3)
+        if getloadavg(&la, 3) == 3 { i.loadAvg = la }
+        i.cpuCount = ProcessInfo.processInfo.activeProcessorCount
         _ = hangDone.wait(timeout: .now() + 15)
         i.hangChecked = hang.checked
         i.unresponsive = hang.pids
@@ -273,6 +280,7 @@ final class Maintainer {
         case .restartDock: return "/usr/bin/killall Dock"
         case .restartFinder: return "/usr/bin/killall Finder"
         case .releaseGuard: return "~/.local/bin/macro release-all"
+        case .bringFront: return "open -a \(shq(x.bundlePath))"
         case .none: return "# nothing"
         }
     }
@@ -318,6 +326,22 @@ final class Maintainer {
         return (false, "asked to open again, not seen running yet")
     }
 
+    /// The fix that fronted Firefox on 15.12.2026: open -a (macOS raises the app and its windows; activate() from a
+    /// background app is refused since macOS 14). Read back: the app in front afterwards.
+    static func bringFront(_ path: String, bundleID: String, name: String) -> (ok: Bool, words: String) {
+        guard !path.isEmpty else { return (false, "\(name): no app path to open") }
+        let r = runTimed("/usr/bin/open", ["-a", path], 15)
+        guard r.status == 0 else { return (false, "open -a \(name) failed: \(r.out)") }
+        let end = Date().addingTimeInterval(4)
+        while Date() < end {
+            if let f = NSWorkspace.shared.frontmostApplication, f.bundleURL?.path == path || (!bundleID.isEmpty && f.bundleIdentifier == bundleID) {
+                return (true, "\(name) is in front")
+            }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        return (false, "asked \(name) to come forward; the app in front is still \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")")
+    }
+
     func fix(_ x: MFinding) -> (ok: Bool, words: String) {
         switch x.action {
         case .relaunch, .forceRelaunch, .quitReopen:
@@ -338,6 +362,8 @@ final class Maintainer {
             let r = runTimed(m, ["release-all"], 30)
             let after = Maint.guardHeld(Maintainer.guardStatus())
             return (!after.held, after.held ? "macro release-all ran (\(r.status)) but the guard is still held" : "guard released")
+        case .bringFront:
+            return Maintainer.bringFront(x.bundlePath, bundleID: x.bundleID, name: x.app)
         case .none:
             return (true, "nothing to do")
         }

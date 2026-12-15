@@ -85,7 +85,7 @@ func runAll() {
     // 3. Who decides: Live always asks (even with the switch on), Apple processes are only reported, other apps ask unless the switch.
     do {
         var i = base()
-        let r = [tap(1, live, avg: 200), tap(2, uad, avg: 200), tap(3, kensington, avg: 200)]
+        let r = [tap(1, live, avg: 200), tap(2, uad, avg: 300), tap(3, kensington, avg: 400)]
         i.taps = [r, r]
         let f = Maint.diagnose(i, pol).findings
         check(f.first { $0.pid == live.pid }?.safety == .ask, "Ableton Live asks")
@@ -192,6 +192,57 @@ func runAll() {
         check(f2.allSatisfy { $0.safety == .report && $0.action == MAction.none }, "never acted on")
         i.diskFreeGB = 90; i.diskTotalGB = 2000; i.memoryLevel = 1
         check(ids(Maint.diagnose(i, pol).findings) == ["disk"], "under 5% free is reported")
+    }
+
+    // 9b. The same delay in two taps (master, 15.12.2026 08:14): upstream, not their fault; never relaunched.
+    do {
+        var i = base()
+        let coreaudio = MProc(pid: 201, name: "coreaudiod", exe: "/usr/sbin/coreaudiod")
+        i.procs.append(coreaudio)
+        i.cpu = [["201": 92], ["201": 90.2]]
+        i.loadAvg = [9.0, 12.4, 12.9]; i.cpuCount = 10
+        i.taps = [[tap(1, macro, avg: 1558, max: 2466), tap(3, g815, avg: 1565, max: 7732)], [tap(1, macro, avg: 570.3, max: 3857), tap(3, g815, avg: 570.0, max: 3857)]]
+        let f = Maint.diagnose(i, pol).findings
+        check(ids(f) == ["tapshared"], "one shared-delay finding, no relaunch: \(ids(f))")
+        let x = f[0]
+        check(x.safety == .report && x.action == MAction.none, "upstream: reported, nothing quit")
+        check(x.what.contains("Macro Recorder (Mantra) and G815 Lights") && x.what.contains("570 ms"), "names both and the delay: \(x.what)")
+        check(x.fix.contains("Kensington") && x.fix.contains("coreaudiod at 90% CPU") && x.fix.contains("load 9.0 on 10 cores"), "upstream suspects: \(x.fix)")
+        // one shared pair plus one slow on its own: the third is still its own finding
+        i.taps = [[tap(1, macro, avg: 570.3), tap(3, g815, avg: 570.0), tap(2, assistant, avg: 835, mask: 0x2000c0a)],
+                  [tap(1, macro, avg: 570.3), tap(3, g815, avg: 570.0), tap(2, assistant, avg: 835, mask: 0x2000c0a)]]
+        check(ids(Maint.diagnose(i, pol).findings) == ["tap.65401", "tapshared"], "mixed: \(ids(Maint.diagnose(i, pol).findings))")
+        // the morning's figures are 1.1 % apart: each app's own
+        i.taps = [[tap(1, macro, avg: 1343), tap(2, assistant, avg: 1358)], [tap(1, macro, avg: 1343), tap(2, assistant, avg: 1358)]]
+        check(ids(Maint.diagnose(i, pol).findings) == ["tap.65401", "tap.8156"], "1343 / 1358 are not the same delay")
+        check(Maint.same(1558, 1565) && Maint.same(570.3, 570.0) && !Maint.same(1343, 1358) && Maint.same(0.4, 1.9), "same()")
+    }
+
+    // 9c. The app in front cannot be seen.
+    do {
+        let claude = MProc(pid: 94803, name: "Claude", bundleID: "com.anthropic.claudefordesktop", bundlePath: "/Applications/Claude.app", isApp: true)
+        var i = base()
+        i.procs.append(claude)
+        i.frontPID = firefox.pid
+        // what the master saw: Claude 976 wide over Firefox 2560 wide: Firefox can be seen, nothing to do
+        i.windows = [MWindow(pid: claude.pid, owner: "Claude", name: "Claude", layer: 0, alpha: 1, x: -12, y: 28, w: 976, h: 1415),
+                     MWindow(pid: firefox.pid, owner: "Firefox", name: "WhatsApp", layer: 0, alpha: 1, x: 0, y: 25, w: 2560, h: 1415)]
+        check(Maint.diagnose(i, pol).findings.isEmpty, "partly covered is normal")
+        // a full-height Claude window over the whole Firefox window
+        i.windows[0] = MWindow(pid: claude.pid, owner: "Claude", name: "Claude", layer: 0, alpha: 1, x: 0, y: 25, w: 2560, h: 1415)
+        var f = Maint.diagnose(i, pol).findings
+        check(ids(f) == ["hidden.901"] && f[0].action == .bringFront && f[0].safety == .auto && f[0].bundlePath == "/Applications/Firefox.app", "Firefox hidden behind Claude: brought forward")
+        check(f[0].what.contains("full-height Claude"), "says full-height Claude: \(f[0].what)")
+        // Clean Start's own window never counts
+        i.windows[0].pid = me.pid; i.windows[0].owner = "Clean Start (Mantra)"
+        check(Maint.diagnose(i, pol).findings.isEmpty, "Clean Start's window is not a cover")
+        // the app in front has no window at all; Claude's is on top
+        i.frontPID = chrome.pid
+        i.windows = [MWindow(pid: claude.pid, owner: "Claude", layer: 0, alpha: 1, x: 0, y: 25, w: 976, h: 1415)]
+        f = Maint.diagnose(i, pol).findings
+        check(ids(f) == ["front.900"] && f[0].safety == .ask && f[0].pid == claude.pid && f[0].bundlePath == "/Applications/Claude.app", "front app without a window: offers Claude: \(f.map { $0.what })")
+        i.frontPID = me.pid
+        check(Maint.diagnose(i, pol).findings.isEmpty, "Clean Start in front is never judged")
     }
 
     // 10. Words, report, the JSON picture.
