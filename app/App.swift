@@ -12,6 +12,8 @@
 //                                 MAINTENANCE (v9): checks, fixes the safe findings (Mantra's own apps, Dock, Finder, the
 //                                 guard), the "ask" ones only when named in --yes; --dry and test mode change nothing.
 //                                 --inputs judges a saved picture of the Mac (tests); --dump-inputs saves the live one.
+//   --clean-temp [--dry] [--json] [--yes-big]   v11: remove temporary files only (session scratchpads, caches, browser caches; never cookies,
+//                                 passwords, history); says the gigabytes freed; over 5 GB refuses without --yes-big
 //   --front <App name | bundle id | path.app>   bring that app and its windows to the front (open -a), read back
 // Test mode: CLEANSTART_TEST_PREFIX=<label prefix> (only labels with it are switched), CLEANSTART_TEST_DIR=<dir of dummy
 // plists>, CLEANSTART_STATE_DIR=<dir> (snapshot and choices kept apart from the real ones), CLEANSTART_TEST_FRAME=x,y,w,h,
@@ -21,7 +23,7 @@
 import AppKit
 import SwiftUI
 
-let VERSION = 10
+let VERSION = 11
 let APP_NAME = "Clean Start (Mantra)"
 let RELEASES = "https://github.com/markoboskoauroville/CLEAN_START/releases/latest"
 
@@ -48,6 +50,16 @@ struct Main {
             Maintainer(store: engine.store, isTest: engine.isTest).log("front \(name) -> \(r.ok ? "ok" : "FAILED"): \(r.words)")
             print(r.words)
             exit(r.ok ? 0 : 1)
+        }
+        if args.contains("--clean-temp") {   // v11: `cleanstart clean [--dry] [--json] [--yes-big]` (closing ceremony)
+            let home = ProcessInfo.processInfo.environment["CLEANSTART_CLEAN_HOME"] ?? NSHomeDirectory()
+            let tmp = ProcessInfo.processInfo.environment["CLEANSTART_CLEAN_TMP"] ?? "/private/tmp"
+            let r = Cleaner.run(dry: args.contains("--dry"), home: home, tmp: tmp, yesBig: args.contains("--yes-big"))
+            if args.contains("--json") {
+                let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
+                print(String(data: (try? e.encode(r)) ?? Data(), encoding: .utf8) ?? "{}")
+            } else { print(r.text) }
+            exit(r.refused == nil ? 0 : 3)
         }
         if args.contains("--maintain") {
             _ = NSApplication.shared
