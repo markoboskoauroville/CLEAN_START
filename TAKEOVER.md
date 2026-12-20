@@ -3,6 +3,9 @@
 Public and unpromoted repository: no README and no description (MANTRA_MANIFEST repo-privacy.md). Everything about the
 app is in this file. Requests word for word: `momentaryupdates.md`. Mistakes and what they taught: `LESSONS.md`.
 
+## v11 (20.12.2026): `cleanstart clean [--dry] [--json] [--yes-big]`
+Closing ceremony (Marko, 20.12.2026): app/Cleaner.swift removes TEMPORARY files only: /private/tmp/claude-* session scratchpads (run it at the very end, it also removes the running session's own scratchpad), ~/Library/Caches, crash reports, Chrome/Brave/Edge cache folders per profile (Cache, Code Cache, GPUCache, Service Worker CacheStorage/ScriptCache, DawnCache, Crashpad dumps), Firefox cache2. Trash: size only. A deny list (Cookies, Login Data, History, Bookmarks, Local Storage, Extensions ...) is checked on every path. Over 5 GB: refused unless --yes-big (ask Marko first). First real dry run 20.12.2026: 16.0 GB. CI cleans a dummy home and checks cookies/passwords survive. NOT yet run for real.
+
 ## Status: v9 (15.12.2026, MAINTENANCE); v8 (23.11.2026, RESTART button); v7 installed 23.11.2026 (FULL START that really brings everything back)
 
 v8 (23.11.2026, Marko: "next to clean start, full start, add another pipe, and give action button restart to restart the whole computer."):
