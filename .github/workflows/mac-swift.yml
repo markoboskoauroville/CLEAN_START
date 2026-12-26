@@ -2,9 +2,8 @@
 # build/) and VERSION_FILE. build.sh must sign with "${SIGN:-Mantra Apps}"; here SIGN=- (ad hoc). On the Mac the
 # release zip is downloaded, unzipped into /Applications and re-signed "Mantra Apps" (workflows/README.md, Install).
 name: build
+# SWITCHED OFF 26.12.2026: built on Marko's Mac by build.sh (his word 25.12.2026). Kept as history, never by a push.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: write

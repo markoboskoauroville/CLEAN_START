@@ -30,6 +30,10 @@ final class Model: ObservableObject {
     private var pending: ((Bool) -> Engine.Outcome)? = nil
     @Published var open: Set<Kind> = []
     private var scanning = false
+    // LEFTOVER BACKGROUND ITEMS (v12)
+    @Published var leftovers: [Leftover]? = nil
+    @Published var removed: [RemovedLeftover] = []
+    @Published var leftoverLine = ""
     // MAINTENANCE (v9)
     let maint: Maintainer
     @Published var maintBusy = false
@@ -48,7 +52,20 @@ final class Model: ObservableObject {
         scanning = true
         DispatchQueue.global(qos: .userInitiated).async {
             let s = self.engine.scan()
-            DispatchQueue.main.async { self.scan = s; self.scanning = false }
+            DispatchQueue.main.async { self.scan = s }
+            let l = self.engine.findLeftovers(s.items), r = self.engine.leftovers().removed()
+            DispatchQueue.main.async { self.leftovers = l; self.removed = r; self.scanning = false }
+        }
+    }
+    func removeLeftover(_ l: Leftover) { leftoverJob { self.engine.removeLeftover(l) } }
+    func undoLeftover(_ r: RemovedLeftover) { leftoverJob { self.engine.undoLeftover(r) } }
+    private func leftoverJob(_ job: @escaping () -> String) {
+        guard !busy else { return }
+        busy = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            let words = job(), s = self.engine.scan()
+            let l = self.engine.findLeftovers(s.items), r = self.engine.leftovers().removed()
+            DispatchQueue.main.async { self.leftoverLine = words; self.scan = s; self.leftovers = l; self.removed = r; self.busy = false }
         }
     }
 
@@ -203,6 +220,8 @@ struct ContentView: View {
     func page(width: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             ModeBlock(m: m)
+            Hairline()
+            LeftoversView(m: m)
             Hairline()
             ForEach(m.scan.groups, id: \.self) { k in
                 GroupView(m: m, kind: k)
@@ -519,6 +538,60 @@ struct MaintenanceView: View {
                 Text("Log: \(m.maint.logURL.path)").font(mono(10)).foregroundColor(Palette.grey.opacity(0.8)).textSelection(.enabled)
             }
             .padding(.vertical, 4)
+        }
+    }
+}
+
+/// LEFTOVER BACKGROUND ITEMS (v12): what removed programs left behind, why, REMOVE on his click, UNDO.
+struct LeftoversView: View {
+    @ObservedObject var m: Model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            (Text("LEFTOVER BACKGROUND ITEMS").font(mono(13, .bold)).foregroundColor(Palette.white)
+             + Text(m.leftovers.map { "   \($0.count) · \($0.filter(\.offered).count) you can remove here" } ?? "   checking…").font(mono(12)).foregroundColor(Palette.grey))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader).accessibilityIdentifier("leftovers")
+            Text("Left behind by programs that are gone. REMOVE stops the item and moves its file to a dated folder, nothing is deleted; UNDO puts it back.")
+                .font(.system(size: 11)).foregroundColor(Palette.grey).fixedSize(horizontal: false, vertical: true)
+            if !m.leftoverLine.isEmpty {
+                Text(m.leftoverLine).font(.system(size: 11)).foregroundColor(m.leftoverLine.contains(" not ") ? Palette.amber : Palette.green)
+                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled).accessibilityIdentifier("leftovers.status")
+            }
+            ForEach(m.leftovers ?? []) { l in
+                row(l.cls.rawValue, l.offered ? Palette.amber : Palette.grey, l.label, l.why, l.path) {
+                    if l.offered && !m.engine.leftoverLocked(l.path) {
+                        WordButton(word: "REMOVE", color: Palette.copper, id: "leftover.remove.\(l.label)",
+                                   label: "Remove \(l.label), it can be brought back") { m.removeLeftover(l) }.disabled(m.busy)
+                    } else {
+                        Text(l.offered ? "locked in test mode" : l.standing).font(.system(size: 11)).foregroundColor(l.keep == nil ? Palette.amber : Palette.green)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            if !m.removed.isEmpty {
+                Text("Removed, kept in \(m.engine.leftovers().backupRoot)").font(.system(size: 11)).foregroundColor(Palette.grey)
+                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                ForEach(m.removed) { r in
+                    row("REMOVED", Palette.grey, r.label, r.why, r.backup) {
+                        WordButton(word: "UNDO", color: Palette.copper, id: "leftover.undo.\(r.label)", label: "Bring \(r.label) back") { m.undoLeftover(r) }
+                            .disabled(m.busy)
+                    }
+                }
+            }
+        }
+    }
+
+    func row<A: View>(_ word: String, _ color: Color, _ name: String, _ why: String, _ path: String, @ViewBuilder _ act: () -> A) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text(word).font(mono(10, .bold)).foregroundColor(color).frame(width: 66, alignment: .leading).padding(.top, 2)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(mono(12, .bold)).foregroundColor(Palette.white).fixedSize(horizontal: false, vertical: true)
+                Text(why).font(.system(size: 11)).foregroundColor(Palette.grey).fixedSize(horizontal: false, vertical: true)
+                Text(path).font(mono(10)).foregroundColor(Palette.grey.opacity(0.8)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                act()
+            }
+            Spacer(minLength: 0)
         }
     }
 }

@@ -3,6 +3,28 @@
 Public and unpromoted repository: no README and no description (MANTRA_MANIFEST repo-privacy.md). Everything about the
 app is in this file. Requests word for word: `momentaryupdates.md`. Mistakes and what they taught: `LESSONS.md`.
 
+## v12 (26.12.2026): LEFTOVER BACKGROUND ITEMS
+Marko, 26.12.2026: "Update my cleaner to intelligently also clean extension which are no longer in use, which are left over behind
+installations." The part under the four words of the window; `cleanstart leftovers [--json]` prints the same list (reads only).
+
+- `app/Leftovers.swift` is the ONE module with the rules (from the accepted table, claude-code/briefs/2026-12-26-login-items-table.md).
+  Other tools ask it through `--leftovers --json`; never write the rules a second time.
+- **DEAD**: program, script or working folder missing. **NO APP**: the program is there, no app of its maker is installed
+  (AssociatedBundleIdentifiers, or SMAuthorizedClients of a root helper; Applications folders, file systems, preference panes, then
+  Spotlight), or it lies in the Trash. **SERVES NOTHING**: it runs, every folder it is told to work on is gone (its arguments,
+  WatchPaths, the config.json beside its script).
+- Not judged: a disk that is not connected, a path that may not be read, a maker that could not be looked up.
+- Never offered: Apple's, iLok / PACE, anything named in ~/Downloads/API/APPS AND SERVERS.md (label, script or program; the row says
+  which line). Registry there but unreadable: nothing is offered.
+- REMOVE (only ~/Library/LaunchAgents): judged again, the record written, the plist MOVED to
+  `<state folder>/leftovers-removed/<date-time>/`, then `launchctl bootout`. UNDO moves it back and loads it if it was loaded.
+  Record: `leftovers-removed/removed.json`; if it cannot be read, nothing is moved.
+- /Library: "needs your password", listed, no button in v12. Inside apps, system extensions: shown, with where they go away.
+- On this Mac, 26.12.2026: 4 found, 0 removable here: motionVFX helper, iBoysoft and Pearcleaner helpers (apps in the Trash),
+  TunnelBear extension. The same four as the table (rows 42, 69, 71, 86).
+- Tests: `tests/leftovers_test.sh` (planted plists, launchctl faked; build.sh runs it), `tests/built_app_test.sh`. REMOVE and UNDO were
+  pressed in the built app on planted items in test mode. NOT proven: a real `launchctl bootout` / `bootstrap` from this part.
+
 ## v11 (20.12.2026): `cleanstart clean [--dry] [--json] [--yes-big]`
 Closing ceremony (Marko, 20.12.2026): app/Cleaner.swift removes TEMPORARY files only: /private/tmp/claude-* session scratchpads (run it at the very end, it also removes the running session's own scratchpad), ~/Library/Caches, crash reports, Chrome/Brave/Edge cache folders per profile (Cache, Code Cache, GPUCache, Service Worker CacheStorage/ScriptCache, DawnCache, Crashpad dumps), Firefox cache2. Trash: size only. A deny list (Cookies, Login Data, History, Bookmarks, Local Storage, Extensions ...) is checked on every path. Over 5 GB: refused unless --yes-big (ask Marko first). First real dry run 20.12.2026: 16.0 GB. CI cleans a dummy home and checks cookies/passwords survive. NOT yet run for real.
 
@@ -272,12 +294,11 @@ Added" notification on Marko's screen. Each dummy: Label `com.mantra.cleanstart.
 
 ## Build and install
 
-Compiled only by GitHub Actions (`.github/workflows/mac-swift.yml`, the MANTRA_MANIFEST template with APP set) on every
-push to main: `build.sh` runs the one-title guard, swiftc, draws the icon (`tools/make_icon.swift`), signs ad hoc; the
-workflow zips it and makes release vN marked Latest. NEVER build on the Mac. Install:
+Built on this Mac (Marko, 25.12.2026), signed "Mantra Apps"; the GitHub workflow is switched off. Raise VERSION, then:
 
-    gh release download --repo markoboskoauroville/CLEAN_START --pattern app.zip -D <scratch> --clobber
-    ditto -x -k <scratch>/app.zip /Applications && codesign --force -s "Mantra Apps" "/Applications/Clean Start (Mantra).app"
+    heavy run --name "clean start build" --mem 2 -- ./build.sh && tests/built_app_test.sh
+    git push && gh release create vN build/app.zip --target main --latest --title "Clean Start (Mantra) vN" --notes "..."
+    ditto -x -k build/app.zip /Applications        # after moving the old app away, the app not running
 
 From v2 on, a running copy asks to update by itself. Proven v3 → v4 and v4 → v5 (21.11.2026): the question shown, Update
 pressed by AXPress, the installed copy became the new version, signed "Mantra Apps" (leaf 3411F707…), bundle id kept.

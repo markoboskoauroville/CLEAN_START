@@ -77,3 +77,9 @@ Every mistake met on the way, and what it taught. Newest last.
     the figure and quits nothing because of it. Supersedes the "only a watcher slow on its own is relaunched" of 23.
 28. **15.12.2026 (v10), a tap that is off can be healthy.** Apps with kit tap-guard switch a tap off while it has no job. Clean Start v9 would
     relaunch them, so v10 goes in BEFORE the first of them.
+29. **26.12.2026 (v12), compare a finder with a list made by hand before believing it.** The first real run named 10 leftovers, the accepted
+    table 4. Waves' helper says `com.waves` while its app is `com.WavesAudio.central`; macFUSE has no app, only a file system and a
+    preference pane. A doubt about the maker now counts as installed.
+30. **26.12.2026 (v12), items inside apps come out of the database as "/Contents/...".** The list had shown that short path since v1 because
+    the join was skipped for anything starting with "/". `Leftovers.inside` gives the full path.
+31. **26.12.2026 (v12), inline code is not a path.** `bash -c "/x y"` looked like a lost work folder; caught by the test.

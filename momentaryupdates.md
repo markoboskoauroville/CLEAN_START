@@ -44,3 +44,9 @@ restart, his own switch choices remembered across mode changes. Built by a worke
 
    **v10 (15.12.2026):** a slow input tap is reported, no app is relaunched for it (macOS's figure is no proof); an idle tap of a tap-guard
    app is healthy. Built by GitHub, installed when the master releases the Mac.
+
+## 26.12.2026
+
+4. Marko: "Update my cleaner to intelligently also clean extension which are no longer in use, which are left over behind installations."
+
+   **Status (26.12.2026): v12 built on this Mac, LEFTOVER BACKGROUND ITEMS.** See TAKEOVER "v12".

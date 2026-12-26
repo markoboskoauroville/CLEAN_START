@@ -288,21 +288,6 @@ func vendor(fromLabel l: String) -> String {
     return v.prefix(1).uppercased() + v.dropFirst()
 }
 
-/// The program of a launchd job, or the script an interpreter is told to run, when it is not on disk. Never changes anything.
-func missingProgram(_ program: String, _ args: [String], home: String) -> String? {
-    let fm = FileManager.default
-    if program.hasPrefix("/") && !fm.fileExists(atPath: program) { return program }
-    let base = (program as NSString).lastPathComponent
-    let shells: Set<String> = ["bash", "sh", "zsh", "dash", "ksh", "csh", "tcsh", "perl", "ruby", "node", "osascript", "php"]
-    guard shells.contains(base) || base.hasPrefix("python") else { return nil }
-    let rest = Array(args.dropFirst())
-    if rest.contains("-c") || rest.contains("-e") || rest.contains("-m") { return nil }   // inline code or a module
-    guard let script = rest.first(where: { !$0.hasPrefix("-") }) else { return nil }
-    let path = script.hasPrefix("~/") ? home + script.dropFirst(1) : script
-    guard path.hasPrefix("/") else { return nil }
-    return fm.fileExists(atPath: path) ? nil : script
-}
-
 // MARK: - Background Task Management database
 
 @objc(CSBTMItem) final class BTMItem: NSObject, NSCoding {
@@ -509,6 +494,39 @@ final class Engine {
         return clean ? false : (base?.wasOn(i.id) ?? i.on)
     }
 
+    /// Leftover background items (v12): the module Leftovers.swift with this Mac's folders. In test mode only the planted
+    /// plists of CLEANSTART_TEST_DIR can be removed (launchctl is not run); his real rows are shown locked.
+    func leftovers() -> Leftovers {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let agents = "\(home)/Library/LaunchAgents"
+        let apps = InstalledApps(home: home), test = isTest
+        let l = Leftovers(userDirs: test ? [testDir, agents].compactMap { $0 } : [agents],
+                          systemDirs: ["/Library/LaunchAgents", "/Library/LaunchDaemons"], home: home,
+                          backupRoot: store.dir.appendingPathComponent("leftovers-removed").path,
+                          registryPath: "\(home)/Downloads/API/APPS AND SERVERS.md",
+                          makerInstalled: { apps.maker($0) },
+                          launchctl: { test ? 1 : sh("/bin/launchctl", $0).status })
+        l.keepPatterns = Engine.keepPatterns
+        return l
+    }
+    func leftoverLocked(_ path: String) -> Bool { isTest && !(testDir.map { path.hasPrefix($0 + "/") } ?? false) }
+    func findLeftovers(_ items: [StartItem]) -> [Leftover] {
+        let inside: Set<Kind> = [.appLoginItem, .appAgent, .appDaemon, .sysExt, .openAtLogin]
+        return leftovers().find(embedded: items.filter { inside.contains($0.kind) && ($0.kind != .openAtLogin || $0.on) }
+            .map { EmbeddedItem(label: $0.label.isEmpty ? $0.name : $0.label, path: $0.path, isExtension: $0.kind == .sysExt) })
+    }
+    func removeLeftover(_ l: Leftover) -> String {
+        guard !leftoverLocked(l.path) else { return "Test mode: \(l.label) was not removed." }
+        let r = leftovers().remove(l)
+        store.log("leftover remove \(l.path) -> \(r.ok ? "ok" : "FAILED"): \(r.words)")
+        return r.words
+    }
+    func undoLeftover(_ x: RemovedLeftover) -> String {
+        let r = leftovers().undo(x)
+        store.log("leftover undo \(x.original) -> \(r.ok ? "ok" : "FAILED"): \(r.words)")
+        return r.words
+    }
+
     func trigger(_ p: [String: Any], start: String) -> String {
         var t: [String] = []
         if (p["RunAtLoad"] as? Bool) == true { t.append(start) }
@@ -564,7 +582,7 @@ final class Engine {
                 i.trigger = trigger(p, start: mech == .system ? "at boot" : "at login")
                 let ov = mech == .system ? ovSys : ovGUI
                 if let disabled = ov[label] { i.on = !disabled } else { i.on = !((p["Disabled"] as? Bool) ?? false) }
-                if let gone = missingProgram(program, args, home: home) { i.warnings.append("program missing: \(gone)") }
+                if let gone = Leftovers.missingProgram(program, args, home: home) { i.warnings.append("program missing: \(gone)") }
                 if read == nil { i.notes.append("the plist could not be read") }
                 else if p.isEmpty { i.notes.append("empty plist: launchd has nothing to start here") }
                 if let b, !b.allowed { i.notes.append("also off in System Settings › Login Items") }
@@ -585,7 +603,7 @@ final class Engine {
             if b.type & 0x4 != 0, let label = b.bundleIdentifier ?? b.label {
                 if isApple(label, "") { r.appleCount += 1; continue }
                 var path = b.urlPath ?? ""
-                if let c = btm.containerPath(of: b), !path.hasPrefix("/") { path = (c as NSString).appendingPathComponent(path) }
+                path = Leftovers.inside(path, app: btm.containerPath(of: b))
                 var i = StartItem(id: "gui:\(label)", name: b.name ?? label,
                                   owner: btm.owner(of: b) ?? appName(inPath: path) ?? vendor(fromLabel: label),
                                   kind: .appLoginItem, mech: .gui, label: label, path: path)
@@ -597,7 +615,7 @@ final class Engine {
             } else if b.type & 0x8 != 0, !b.legacy, let label = b.label {
                 if isApple(label, "") { r.appleCount += 1; continue }
                 var path = b.urlPath ?? ""
-                if let c = btm.containerPath(of: b), !path.hasPrefix("/") { path = (c as NSString).appendingPathComponent(path) }
+                path = Leftovers.inside(path, app: btm.containerPath(of: b))
                 var i = StartItem(id: "gui:\(label)", name: b.name ?? label, owner: btm.owner(of: b) ?? vendor(fromLabel: label),
                                   kind: .appAgent, mech: .gui, label: label, path: path)
                 i.trigger = "at login"
@@ -623,7 +641,7 @@ final class Engine {
             guard let label = b.label else { continue }
             if isApple(label, "") { r.appleCount += 1; continue }
             var path = b.urlPath ?? ""
-            if let c = btm.containerPath(of: b), !path.hasPrefix("/") { path = (c as NSString).appendingPathComponent(path) }
+            path = Leftovers.inside(path, app: btm.containerPath(of: b))
             var i = StartItem(id: "system:\(label)", name: b.name ?? label, owner: btm.owner(of: b) ?? vendor(fromLabel: label),
                               kind: .appDaemon, mech: .system, label: label, path: path)
             i.trigger = "when an app asks for it"

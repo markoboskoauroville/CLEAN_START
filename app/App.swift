@@ -14,6 +14,7 @@
 //                                 --inputs judges a saved picture of the Mac (tests); --dump-inputs saves the live one.
 //   --clean-temp [--dry] [--json] [--yes-big]   v11: remove temporary files only (session scratchpads, caches, browser caches; never cookies,
 //                                 passwords, history); says the gigabytes freed; over 5 GB refuses without --yes-big
+//   --leftovers [--json]          v12: background items left behind by removed programs (reads only; removing is his click)
 //   --front <App name | bundle id | path.app>   bring that app and its windows to the front (open -a), read back
 // Test mode: CLEANSTART_TEST_PREFIX=<label prefix> (only labels with it are switched), CLEANSTART_TEST_DIR=<dir of dummy
 // plists>, CLEANSTART_STATE_DIR=<dir> (snapshot and choices kept apart from the real ones), CLEANSTART_TEST_FRAME=x,y,w,h,
@@ -23,7 +24,7 @@
 import AppKit
 import SwiftUI
 
-let VERSION = 11
+let VERSION = 12
 let APP_NAME = "Clean Start (Mantra)"
 let RELEASES = "https://github.com/markoboskoauroville/CLEAN_START/releases/latest"
 
@@ -39,6 +40,18 @@ struct Main {
         if args.contains("--status") {
             _ = NSApplication.shared
             print(statusJSON(engine.scan(), engine))
+            exit(0)
+        }
+        if args.contains("--leftovers") {
+            _ = NSApplication.shared
+            let found = engine.findLeftovers(engine.scan().items)
+            if args.contains("--json") {
+                let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
+                print(String(decoding: (try? e.encode(found)) ?? Data(), as: UTF8.self))
+            } else {
+                print("\(found.count) leftover background items, \(found.filter(\.offered).count) can be removed in the window")
+                for l in found { print("\(l.cls.rawValue)  \(l.label)\n    \(l.why)\n    \(l.path)\n    \(l.standing)") }
+            }
             exit(0)
         }
         if let name = arg("--front") {   // MAINTENANCE's "bring the app you are trying to use to the front"
@@ -226,6 +239,8 @@ enum Shot {
     static func render(engine: Engine, width: CGFloat, to path: String) -> Bool {
         let m = Model(engine: engine)
         m.scan = engine.scan()
+        m.leftovers = engine.findLeftovers(m.scan.items)
+        m.removed = engine.leftovers().removed()
         m.open = Set(Kind.allCases)
         let host = NSHostingView(rootView: ContentView(m: m, shotWidth: width))
         host.frame = NSRect(x: 0, y: 0, width: width, height: 400)
